@@ -35,7 +35,7 @@ New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 Copy-Item "$($bin.DirectoryName)\*" $InstallDir -Recurse -Force
 Write-Host "Terpasang di $InstallDir" -ForegroundColor Green
 
-$home2 = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'CrystalMcp'
+$home2 = if ($env:CRMCP_HOME) { $env:CRMCP_HOME } else { 'C:\CrystalMcp' }
 New-Item -ItemType Directory -Force -Path "$home2\templates", "$home2\output" | Out-Null
 Write-Host "Folder kerja: $home2 (templates, output)"
 & "$InstallDir\CrystalB1Mcp.exe" --info

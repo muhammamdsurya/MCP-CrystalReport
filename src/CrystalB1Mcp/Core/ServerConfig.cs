@@ -1,11 +1,11 @@
 // =====================================================================
 // ServerConfig.cs - Konfigurasi server dari environment variable + path guard.
-//   CRMCP_HOME              : folder kerja default (default: %USERPROFILE%\Documents\CrystalMcp)
+//   CRMCP_HOME              : folder kerja default (default: C:\CrystalMcp)
 //   CRMCP_TEMPLATE_DIR      : folder template .rpt (default: {HOME}\templates)
 //   CRMCP_OUTPUT_DIR        : folder output .rpt/.pdf (default: {HOME}\output)
 //   CRMCP_ALLOWED_DIRS      : daftar folder yang boleh diakses, dipisah ';'
 //                             (default: HOME, TEMPLATE_DIR, OUTPUT_DIR)
-//   CRMCP_DEFAULT_TEMPLATE  : nama file template default (default: Blank_A4_Landscape.rpt)
+//   CRMCP_DEFAULT_TEMPLATE  : nama file template default (default: Template_Logo.rpt)
 //   CRMCP_DEFAULT_DSN       : DSN ODBC default bila spec tidak menyebutkan
 // Dibuat: 2026-11-29
 // =====================================================================
@@ -29,12 +29,12 @@ namespace CrystalB1Mcp.Core
         {
             env = env ?? Environment.GetEnvironmentVariable;
             var c = new ServerConfig();
-            string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-            if (string.IsNullOrEmpty(docs)) docs = Path.GetTempPath();
-            c.Home = Full(Nz(env("CRMCP_HOME"), Path.Combine(docs, "CrystalMcp")));
+            // Default sama dengan dokumentasi; di luar Documents agar tidak ikut sinkron OneDrive.
+            string defHome = Path.DirectorySeparatorChar == '\\' ? @"C:\CrystalMcp" : Path.Combine(Path.GetTempPath(), "CrystalMcp");
+            c.Home = Full(Nz(env("CRMCP_HOME"), defHome));
             c.TemplateDir = Full(Nz(env("CRMCP_TEMPLATE_DIR"), Path.Combine(c.Home, "templates")));
             c.OutputDir = Full(Nz(env("CRMCP_OUTPUT_DIR"), Path.Combine(c.Home, "output")));
-            c.DefaultTemplate = Nz(env("CRMCP_DEFAULT_TEMPLATE"), "Blank_A4_Landscape.rpt");
+            c.DefaultTemplate = Nz(env("CRMCP_DEFAULT_TEMPLATE"), "Template_Logo.rpt");
             c.DefaultDsn = env("CRMCP_DEFAULT_DSN");
 
             var roots = new List<string>();

@@ -1,7 +1,7 @@
 {
   "spec": {
     "output": "HPP_Waterfall_Template.rpt",
-    "template": "Logo_A4_Landscape.rpt",
+    "template": "Template_Logo.rpt",
     "overwrite": true,
     "title": "HPP Delivery Waterfall (sesuai template Finaly)",
     "datasource": {

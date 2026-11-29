@@ -274,7 +274,22 @@ namespace CrystalB1Mcp.Crystal
             }
             t.Alias = alias;
             t.ConnectionInfo = CloneConn(c.Conn);
-            c.Rcd.DatabaseController.AddTable(t, null);
+            try { c.Rcd.DatabaseController.AddTable(t, null); }
+            catch (Exception ex)
+            {
+                // CSV lewat ODBC: driver Jet (32-bit) memberi nama "X.csv", driver ACE (64-bit) "X#csv".
+                string name = isCommand ? null : (string)a.Str("name");
+                string alt = name == null ? null
+                    : name.EndsWith(".csv", StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - 4) + "#csv"
+                    : name.EndsWith("#csv", StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - 4) + ".csv"
+                    : null;
+                if (alt == null) throw;
+                t.Name = alt;
+                t.QualifiedName = alt;
+                try { c.Rcd.DatabaseController.AddTable(t, null); }
+                catch { throw ex; }
+                c.Warnings.Add("Tabel '" + name + "' tidak ada di driver ini; dipakai '" + alt + "'.");
+            }
 
             dynamic added = FindTableOrNull(c, alias);
             if (added == null) throw new InvalidOperationException("Tabel ditambahkan tetapi alias '" + alias + "' tidak ditemukan.");

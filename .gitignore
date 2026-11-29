@@ -1,0 +1,19 @@
+# Build output
+bin/
+obj/
+.vs/
+*.user
+*.suo
+
+# Hasil uji lokal
+smoke-test-result*.txt
+template-run.txt
+*.log
+
+# Backup & file sementara
+*.bak
+~crmcp_*.rpt
+~$*.docx
+
+# Output report lokal
+output/

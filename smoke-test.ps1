@@ -1,8 +1,10 @@
 <#
-  smoke-test.ps1 - Uji semua tool langsung (tanpa Claude) memakai contoh di folder examples.
-  Hasil setiap langkah disimpan ke smoke-test-result.txt -> kirimkan file ini bila ada error.
-  Prasyarat: build.ps1 sudah dijalankan, DSN DUMMY_HPP_CSV ada, template Blank_A4_Landscape.rpt ada.
-  Dibuat: 2026-11-29
+  smoke-test.ps1 - Uji semua tool langsung (tanpa AI Agent) pakai contoh di folder examples.
+  Hasil tiap langkah disimpan ke smoke-test-result.txt -> kirim file ini kalau ada error.
+  Prasyarat (lihat README, bagian "Coba pakai data contoh"):
+    - build.ps1 sudah dijalankan
+    - DSN ODBC DUMMY_HPP_CSV -> folder examples\data (bit sama dengan build)
+    - template Template_Logo.rpt (Page Header a + b) di folder templates
 #>
 param([string]$Exe = 'C:\Tools\CrystalB1Mcp\CrystalB1Mcp.exe', [string]$Dsn = 'DUMMY_HPP_CSV')
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
