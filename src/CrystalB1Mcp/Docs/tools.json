@@ -16,7 +16,7 @@
   },
   {
     "name": "describe_dsn",
-    "description": "Open an ODBC DSN. Without 'table': list tables (CSV files appear as e.g. 'HPP_Waterfall_Dummy#csv'). With 'table': list columns (name, ODBC type, .NET type) plus up to sampleRows sample rows. Use the exact table name returned here in add_table.",
+    "description": "Open an ODBC DSN. Without 'table': list tables (CSV files appear as 'Name.csv' with the Jet text driver or 'Name#csv' with the ACE driver). With 'table': list columns (name, ODBC type, .NET type) plus up to sampleRows sample rows. Use the exact table name returned here in add_table.",
     "inputSchema": {
       "type": "object",
       "properties": {

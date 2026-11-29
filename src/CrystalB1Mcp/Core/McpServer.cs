@@ -139,9 +139,10 @@ namespace CrystalB1Mcp.Core
             info["version"] = ServerVersion;
             res["serverInfo"] = info;
             res["instructions"] =
-                "Crystal Reports builder for SAP Business One (Windows, SAP Crystal Reports for Visual Studio runtime). " +
-                "Workflow: server_info -> get_spec_reference -> list_odbc_dsn/describe_dsn -> create_report or modify_report -> " +
-                "inspect_report -> export_report (check the text preview). Positions and sizes are in twips (567 = 1 cm).";
+                "Crystal Reports builder for SAP Business One and other databases (Windows, SAP Crystal Reports for Visual Studio runtime). " +
+                "Workflow: server_info -> get_spec_reference -> inspect_report on the template (or describe_dsn for ODBC) -> " +
+                "create_report (prefer 'layout' with a template that holds the database) or modify_report -> " +
+                "export_report (check the text preview). Positions and sizes are in twips (567 = 1 cm).";
             return res;
         }
 

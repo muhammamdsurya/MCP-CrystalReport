@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "crystal-b1": {
+      "command": "C:\\Tools\\CrystalB1Mcp\\CrystalB1Mcp.exe",
+      "args": [],
+      "env": {
+        "CRMCP_HOME": "C:\\CrystalMcp",
+        "CRMCP_DEFAULT_TEMPLATE": "Template_Logo.rpt"
+      }
+    }
+  }
+}

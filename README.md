@@ -1,158 +1,172 @@
-# Crystal B1 MCP — MCP server untuk Crystal Reports SAP Business One
+# Crystal B1 MCP
 
-| | |
-|---|---|
-| **Versi** | 0.2.0 (2026-11-29) |
-| **Platform** | Windows + Claude Desktop (MCP stdio) |
-| **Teknologi** | C# .NET Framework 4.8, SAP Crystal Reports for Visual Studio (engine API + RAS in-process) |
-| **Datasource** | Koneksi apa pun yang dibuat di Database Expert (disimpan di template `.rpt`), atau ODBC DSN |
+Bikin & ubah Crystal Report cukup lewat chat AI Agent.
 
-Dengan MCP ini Claude bisa **membuat**, **mengubah**, **menginspeksi**, dan **meng-export** file `.rpt` langsung di komputer Windows Anda.
-
----
-
-## 1. Tujuan
-Claude bisa menyusun Crystal Report (layout, group, formula, parameter, datasource) dari spesifikasi JSON. Hasilnya bisa langsung dicek lewat export PDF/teks, tanpa membuka Crystal Designer setiap kali ada perubahan.
-
-## 2. Arsitektur / logika
-
-```
-Claude Desktop ──stdio JSON-RPC──► CrystalB1Mcp.exe (.NET 4.8, STA)
-                                     ├─ Core      : protokol MCP, path guard, penerjemah spec → operasi
-                                     ├─ Odbc      : daftar DSN (registry), tabel & kolom (System.Data.Odbc)
-                                     └─ Crystal   : engine API  → inspect, export (PDF/teks/xlsx…)
-                                                    RAS in-proc → create/modify (tabel, formula, group, objek…)
-```
-
-- **Create** = buka template `.rpt` (blank, layout perusahaan, atau **template berisi database**) → jalankan daftar operasi → simpan.
-- **Layout otomatis** = spec `layout` (kolom, group, total) diterjemahkan server menjadi objek dengan posisi twips, formula total per group/grand total, dan footer halaman. Spec tingkat rendah (posisi manual) tetap bisa dipakai.
-- **Modify** = buka `.rpt` yang sudah ada → jalankan daftar operasi → simpan. Bila file ditimpa, file `.bak` dibuat otomatis lebih dulu.
-- Setiap operasi dicatat (`ok`, `error`, `warnings`). Kalau ada satu yang gagal, **file tidak disimpan** (kecuali `continueOnError=true`).
-- Pemanggilan RAS ditulis *late-bound*, jadi perbedaan nama API antar service pack muncul sebagai pesan error per operasi, bukan crash.
-- Path dibatasi: server hanya membaca/menulis di `CRMCP_HOME`, folder template, folder output, dan folder di `CRMCP_ALLOWED_DIRS`.
-
-### Tool yang tersedia
+MCP server (stdio) yang jalan di Windows. Tinggal suruh AI Agent: bikin, ubah, cek, atau export file `.rpt`. Bisa buat SAP Business One maupun database lain.
 
 | Tool | Fungsi |
 |---|---|
-| `server_info` | Konfigurasi, versi runtime Crystal, bitness proses |
-| `get_spec_reference` | Referensi format spec & operasi (dibaca Claude) |
-| `list_odbc_dsn` | Daftar DSN User/System |
-| `describe_dsn` | Daftar tabel, atau kolom + sampel data |
-| `list_reports` | Daftar `.rpt` di folder template/output |
-| `create_report` | Buat `.rpt` baru dari spec JSON |
-| `modify_report` | Ubah `.rpt` dengan daftar operasi |
-| `inspect_report` | Baca struktur `.rpt` (tabel, formula, group, section, objek) |
-| `export_report` | Jalankan report → PDF/teks/xlsx, plus preview teks |
+| `server_info` | Cek config, versi runtime Crystal, dan bitness |
+| `get_spec_reference` | Referensi format spec (dibaca AI Agent) |
+| `list_odbc_dsn` / `describe_dsn` | Lihat DSN, tabel, kolom, dan sampel data |
+| `list_reports` | Daftar `.rpt` di folder templates/output |
+| `create_report` | Bikin `.rpt` baru dari template |
+| `modify_report` | Ubah `.rpt` yang sudah ada (otomatis backup `.bak`) |
+| `inspect_report` | Baca isi `.rpt`: field, formula, group, section, objek |
+| `export_report` | Export ke PDF/xlsx/csv/teks + preview teks buat dicek |
 
-## 3. Langkah instalasi
+---
 
-### 3.1 Tentukan bitness (paling penting)
-Proses MCP, driver ODBC, dan DSN **harus sama bitnya**.
+## 1. Requirement
 
-| Crystal Designer yang dipakai | Build MCP | ODBC Administrator |
-|---|---|---|
-| CR 2016 (32-bit) | `.\build.ps1 -Platform x86` | `C:\Windows\SysWOW64\odbcad32.exe` |
-| CR 2020 / 2025 (64-bit) | `.\build.ps1` (x64) | `C:\Windows\System32\odbcad32.exe` |
+- AI Agent yang dukung MCP (Claude Code, Cursor, Codex, dll).
+- Crystal Reports runtime for Visual Studio 13.0.x.
+- Crystal Reports Designer.
+- Driver database project (SQL Server, HANA, dll).
+- .NET SDK 8+ (cuma kalau build dari source).
 
-Dengan begitu satu DSN (`DUMMY_HPP_CSV`) bisa dipakai bersama oleh MCP dan Crystal Designer.
+> **Note:** runtime, driver, dan build harus sama bit-nya. CR 2016 → 32-bit, CR 2020/2025 → 64-bit.
 
-### 3.2 Install prasyarat
-1. **SAP Crystal Reports, developer version for Microsoft Visual Studio** (SP terbaru 13.0.x). Download dari situs SAP. Pastikan runtime yang sesuai bitness (32/64-bit) ikut ter-install.
-2. **.NET SDK 8** (untuk `dotnet build`), atau Visual Studio 2022 dengan workload .NET desktop.
-3. **Microsoft Access Database Engine** dengan bitness yang sama, untuk *Microsoft Access Text Driver (*.txt, *.csv)*.
+## 2. Installation
 
-### 3.3 Siapkan DSN & data
-- Folder `C:\Mockup_HPP\` berisi `HPP_Waterfall_Dummy.csv`, `HPP_Waterfall_Recon_Dummy.csv`, dan `schema.ini`.
-- Buat **User DSN** `DUMMY_HPP_CSV` di ODBC Administrator dengan bitness yang sesuai. Driver: Microsoft Access Text Driver. Directory: `C:\Mockup_HPP\`.
+### Build dari source
 
-### 3.4 Buat template blank (sekali saja)
-1. Buka Crystal Designer, klik **File → New → Blank Report**. Saat Database Expert muncul, klik **Cancel**.
-2. Atur **File → Page Setup** ke A4 Landscape, margin 1 cm.
-3. Simpan sebagai `%USERPROFILE%\Documents\CrystalMcp\templates\Blank_A4_Landscape.rpt`.
-
-Template layout perusahaan (misalnya ada logo dan header) juga bisa dipakai. Simpan di folder yang sama, lalu tulis namanya di `spec.template`.
-
-### 3.4b Template berisi database (alur yang disarankan)
-1. Di Crystal Designer: **File → New → Blank Report**, lalu di **Database Expert** pilih koneksi (SQL Server, HANA, ODBC, atau Command SQL B1), tambahkan tabel, dan atur link.
-2. Atur Page Setup bila perlu, lalu simpan **tanpa layout** ke folder template, misalnya `templates\HPP_Data.rpt`.
-3. Minta Claude, misalnya: *"buat report HPP waterfall dari template HPP_Data.rpt, group per DeliveryNo dan ItemCode, total AmountLC"*.
-   Claude akan memanggil `inspect_report` untuk membaca field, lalu `create_report` dengan `layout` (contoh: `examples\create_hpp_layout.json`).
-
-Koneksi tersimpan di template, jadi MCP tidak perlu DSN. `examples\create_hpp_data_template.json` membuat template seperti ini dari DSN dummy untuk smoke test.
-
-### 3.5 Build & install
 ```powershell
-cd <folder CrystalB1Mcp>
-.\build.ps1 -Test              # tambahkan -Platform x86 bila perlu
-```
-Hasil build disalin ke `C:\Tools\CrystalB1Mcp\`. Di akhir, `--info` akan menampilkan versi runtime Crystal.
+git clone https://github.com/muhammamdsurya/MCP-CrystalReport.git
+cd MCP-CrystalReport
 
-### 3.6 Smoke test tanpa Claude
-```powershell
-.\smoke-test.ps1
-```
-Skrip ini menjalankan seluruh alur: info → DSN → create → inspect → modify → export PDF, lalu alur template: buat `HPP_Data.rpt` → create dengan `layout` → export PDF. Hasilnya tersimpan di `smoke-test-result.txt`. **Kalau ada langkah yang gagal, kirimkan file ini ke Claude untuk diperbaiki.**
+# Ambil DLL Crystal dari GAC buat referensi build
+New-Item C:\Tools\CrystalRefs -ItemType Directory -Force | Out-Null
+Get-ChildItem C:\Windows\Microsoft.NET\assembly\GAC_MSIL\CrystalDecisions.*, C:\Windows\Microsoft.NET\assembly\GAC_32\CrystalDecisions.* `
+  -Recurse -Filter *.dll -ErrorAction SilentlyContinue | Copy-Item -Destination C:\Tools\CrystalRefs -Force
 
-### 3.7 Daftarkan ke Claude Desktop
-Edit `%APPDATA%\Claude\claude_desktop_config.json`. Contohnya ada di `claude_desktop_config.example.json`:
+.\build.ps1 -Platform x86 -CrystalDir C:\Tools\CrystalRefs   # CR 2016 (32-bit)
+# .\build.ps1 -CrystalDir C:\Tools\CrystalRefs              # CR 2020/2025 (64-bit)
+```
+
+Hasil build otomatis ke `C:\Tools\CrystalB1Mcp`, lalu `--info` jalan buat ngecek runtime.
+
+### Setup
+
+1. Copy folder build ke `C:\Tools\CrystalB1Mcp` (boleh di tempat lain, asal sama dengan config).
+2. Bikin `C:\CrystalMcp\templates` dan `C:\CrystalMcp\output`, taruh template di folder templates.
+3. Daftarkan di AI Agent. Ganti nama template sesuai punya kamu:
+
 ```json
 {
   "mcpServers": {
     "crystal-b1": {
       "command": "C:\\Tools\\CrystalB1Mcp\\CrystalB1Mcp.exe",
-      "env": { "CRMCP_DEFAULT_DSN": "DUMMY_HPP_CSV", "CRMCP_ALLOWED_DIRS": "C:\\Mockup_HPP" }
+      "env": {
+        "CRMCP_HOME": "C:\\CrystalMcp",
+        "CRMCP_DEFAULT_TEMPLATE": "Template_Logo.rpt"
+      }
     }
   }
 }
 ```
-Setelah itu restart Claude Desktop. Tool `crystal-b1` akan muncul di menu tools.
 
-### Variabel environment
-| Variabel | Default | Keterangan |
-|---|---|---|
-| `CRMCP_HOME` | `%USERPROFILE%\Documents\CrystalMcp` | Folder kerja |
-| `CRMCP_TEMPLATE_DIR` | `{HOME}\templates` | Template `.rpt` |
-| `CRMCP_OUTPUT_DIR` | `{HOME}\output` | Hasil `.rpt`, `.pdf`, `.bak` |
-| `CRMCP_ALLOWED_DIRS` | – | Folder tambahan yang boleh diakses (pisahkan dengan `;`) |
-| `CRMCP_DEFAULT_TEMPLATE` | `Blank_A4_Landscape.rpt` | Template default |
-| `CRMCP_DEFAULT_DSN` | – | DSN default kalau spec tidak menyebutkan |
+4. Restart aplikasi AI Agent.
+5. Tes chat: `Cek server crystal-b1`. Muncul versi 13.0.x? Berarti siap.
 
-## 4. Verifikasi
-1. `CrystalB1Mcp.exe --info` menampilkan `crystalEngineVersion` 13.0.x dan `processBitness` yang sesuai.
-2. `smoke-test.ps1`: semua langkah OK, dan file berikut ada di `Documents\CrystalMcp\output\`:
-   - `HPP_Waterfall_Mockup.rpt`
-   - `HPP_Waterfall_Mockup_v2.rpt`
-   - `HPP_Waterfall_Mockup_v2.pdf`
-3. Buka `HPP_Waterfall_Mockup.rpt` di Crystal Designer, lalu cek:
-   - Group 1 DeliveryNo dan Group 2 ItemCode,
-   - detail urut StageOrder,
-   - di footer item, nilai **Selisih rekonsiliasi = 0**.
-4. Di Claude Desktop, minta misalnya *"inspect report HPP_Waterfall_Mockup.rpt"*. Claude harus memanggil `inspect_report` dan menampilkan strukturnya.
+**Lokasi config:**
 
-## 5. Troubleshooting
-| Gejala | Penyebab & solusi |
+| Aplikasi | Config-nya di mana |
 |---|---|
-| `Logon failed` / `architecture mismatch` | Bitness DSN/driver berbeda dari MCP. Lihat 3.1 |
-| `FileNotFoundException crdb_adoplus` / assembly Crystal | Runtime Crystal for VS belum ter-install dengan bitness yang sama. Cek `App.config` ikut tersalin |
-| Operasi RAS gagal: *Tipe RAS 'X' tidak ditemukan* / *Member enum … tidak ditemukan* | Nama API berbeda di versi runtime Anda. Pesan error menyebutkan nama yang tersedia; kirim log ke Claude untuk disesuaikan |
-| Field tabel CSV 0 / tipe kolom String | `schema.ini` tidak di folder DSN, atau nama tabel salah. Pakai `describe_dsn` |
-| Format angka tidak terpasang (warning) | Pakai formula `ToText({WF.Field}, 4)` |
-| Tool tidak muncul di Claude Desktop | Cek path exe di config, lalu lihat log di `%APPDATA%\Claude\logs\mcp-server-crystal-b1.log` |
+| Claude Desktop | Settings → Developer → Edit Config. Tutup juga dari tray sebelum buka lagi. |
+| Claude Code | Pakai perintah di bawah, atau file `.mcp.json` di folder project. |
+| Cursor | `.cursor\mcp.json` (per project) atau `%USERPROFILE%\.cursor\mcp.json` (semua project). |
+| VS Code (GitHub Copilot) | `.vscode\mcp.json` di folder project. Ganti `"mcpServers"` jadi `"servers"`. |
+| Aplikasi MCP lain | Daftarkan sebagai server stdio: path exe + env di atas. |
 
-## 6. Batasan
-- Koneksi native (SQL Server / HANA / B1) dibuat lewat Database Expert di template. MCP sendiri hanya bisa membuat koneksi ODBC DSN.
-- `export_report` `logon` hanya mengganti server, user, dan password; nama database belum bisa diganti.
-- `layout`: satu baris per record di Details; total memakai formula `Sum/Count/Average/Minimum/Maximum`. Group pada formula selalu bernomor setelah group pada field database.
-- Belum bisa membuat section tambahan (`Details:2`); section itu harus sudah ada di template.
-- Subreport, chart, cross-tab, dan conditional formatting belum didukung. Inspect tetap membaca keberadaannya.
-- Format angka/tanggal lewat properti objek bersifat *best-effort*. Formula `ToText()` selalu bisa dipakai sebagai alternatif.
+Claude Code:
 
-## Struktur folder
+```powershell
+claude mcp add --scope user --env CRMCP_HOME=C:\CrystalMcp --env CRMCP_DEFAULT_TEMPLATE=Template_Logo.rpt crystal-b1 -- C:\Tools\CrystalB1Mcp\CrystalB1Mcp.exe
 ```
-CrystalB1Mcp/
-├─ src/CrystalB1Mcp/        # kode server (Core + LayoutCompiler, Odbc, Crystal, Docs/tools.json, Docs/SPEC_REFERENCE.md)
-├─ tests/                   # CoreTests (tanpa runtime Crystal)
-├─ examples/                # contoh create/modify/inspect/export report HPP Waterfall
-├─ build.ps1  smoke-test.ps1  claude_desktop_config.example.json
+
+**Env (opsional):**
+
+| Variabel | Default | Fungsi |
+|---|---|---|
+| `CRMCP_HOME` | `%USERPROFILE%\Documents\CrystalMcp` | Folder kerja (disarankan `C:\CrystalMcp`) |
+| `CRMCP_TEMPLATE_DIR` | `{HOME}\templates` | Folder template |
+| `CRMCP_OUTPUT_DIR` | `{HOME}\output` | Folder hasil `.rpt`, `.pdf`, `.bak` |
+| `CRMCP_DEFAULT_TEMPLATE` | `Blank_A4_Landscape.rpt` | Template kalau tidak disebut |
+| `CRMCP_DEFAULT_DSN` | – | DSN ODBC default |
+| `CRMCP_ALLOWED_DIRS` | – | Folder tambahan yang boleh diakses (pisah `;`) |
+
+## 3. Template
+
+File `.rpt` dasar report. Simpan di `C:\CrystalMcp\templates`.
+
+- **Template kop** (mis. `Template_Logo.rpt`): logo, judul, kertas, margin. Isi report ditaruh di bawahnya.
+- **Template data** (mis. `Penjualan_Data.rpt`): buka template kop, set koneksi, tabel, dan link di Database Expert, lalu Save As. Jangan taruh field di halaman.
+- Nama file tanpa spasi.
+
+## 4. Vibe the Report
+
+| Mau apa | Ketik ini |
+|---|---|
+| Cek kesiapan | Cek server crystal-b1. Template apa aja yang ada? |
+| Lihat isi data | Field apa aja di template [nama template]? |
+| Buat report | Buat report dari [nama template]. Group per [field], urut [field]. Kolom: [field + format]. Total [field] per group. Simpan jadi [nama file].rpt. |
+| Ubah report | Di [nama file].rpt, [ganti judul kolom / lebarin kolom / tambah parameter / tambah filter]. |
+| Cek hasil | Export [nama file].rpt ke PDF, terus cek. |
+
+**Contoh:** Buat report dari Penjualan_Data.rpt. Group per CardName, urut DocDate. Kolom DocNum, DocDate, ItemCode, Quantity (2 desimal), LineTotal (2 desimal, total per customer). Simpan jadi Laporan_Penjualan.rpt.
+
+**Ingat:**
+
+- Habis bikin/ubah report, selalu minta export PDF buat dicek.
+- Semua hasil ada di `C:\CrystalMcp\output`.
+- File lama yang ditimpa otomatis di-backup (`.bak`).
+
+## 5. Troubleshoot
+
+| Masalah | Solusi |
+|---|---|
+| crystal-b1 nggak muncul | Cek path exe & config, lalu restart aplikasi AI. |
+| Muncul "Logon failed" | DSN/driver beda bit. Samain 32/64-bit dengan build. |
+| Muncul "Template tidak ditemukan" | Cek file-nya ada di `C:\CrystalMcp\templates` dan namanya bener. |
+| Muncul "Path di luar folder yang diizinkan" | Pindahin file ke `C:\CrystalMcp`, atau tambah foldernya di `CRMCP_ALLOWED_DIRS`. |
+| Muncul "file TIDAK disimpan" | Ada langkah yang gagal. Suruh AI baca error-nya lalu benerin. |
+| Tulisan kepotong di PDF | Minta AI pendekin judul kolom atau lebarin kolom. |
+| Error `crdb_adoplus` / assembly Crystal | Runtime Crystal belum ke-install dengan bit yang sama. |
+| Masih error | Kirim pesan error lengkap ke tim pengelola. |
+
+## 6. Security
+
+- Jangan tulis password database di chat. Pakai DSN yang simpan kredensial, atau Windows Authentication.
+- **Pakai data dummy pas nyusun layout.**
+- Server cuma bisa baca/tulis di `CRMCP_HOME`, folder templates/output, dan `CRMCP_ALLOWED_DIRS`.
+
+---
+
+## Tes tanpa AI Agent
+
+```powershell
+C:\Tools\CrystalB1Mcp\CrystalB1Mcp.exe --info                       # cek config & runtime
+C:\Tools\CrystalB1Mcp\CrystalB1Mcp.exe --call <tool> <args.json>    # jalanin 1 tool
+.\smoke-test.ps1                                                     # uji semua tool pakai examples\
+```
+
+`examples\` berisi contoh spec + data dummy CSV (`examples\data`). Buat smoke test, bikin DSN ODBC ke folder data itu dengan bit yang sama dengan build.
+
+## Batasan
+
+- Koneksi SQL Server/HANA/B1 dibikin lewat Database Expert di template. MCP sendiri cuma bisa bikin koneksi ODBC DSN.
+- Belum bisa bikin section baru, subreport, chart, cross-tab, dan conditional formatting.
+- Format angka/tanggal best-effort. Kalau meleset, pakai formula `ToText()`.
+
+## Struktur repo
+
+```
+src/CrystalB1Mcp/   kode server (Core, Odbc, Crystal) + Docs/tools.json, Docs/SPEC_REFERENCE.md
+tests/              CoreTests (tanpa runtime Crystal)
+examples/           contoh spec + data dummy
+build.ps1           build & install
+mcp.example.json    contoh config AI Agent
+smoke-test.ps1      uji semua tool
+Panduan_Crystal_B1_MCP.docx   panduan singkat user
 ```
