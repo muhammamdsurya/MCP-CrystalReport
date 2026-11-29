@@ -1,0 +1,31 @@
+{
+  "source": "HPP_Waterfall_Mockup.rpt",
+  "output": "HPP_Waterfall_Mockup_v2.rpt",
+  "operations": [
+    {
+      "op": "add_parameter",
+      "name": "DeliveryNo",
+      "type": "number",
+      "prompt": "Delivery No (0 = semua)"
+    },
+    {
+      "op": "set_record_selection",
+      "text": "{?DeliveryNo} = 0 or {WF.DeliveryNo} = {?DeliveryNo}"
+    },
+    {
+      "op": "set_text",
+      "name": "txtSubJudul",
+      "text": "Mockup - data dummy, filter per Delivery No"
+    },
+    {
+      "op": "move_object",
+      "name": "fDicetak",
+      "top": 360
+    },
+    {
+      "op": "set_formula",
+      "name": "Dicetak",
+      "text": "\"Dicetak: \" & ToText(CurrentDateTime, \"dd-MMM-yyyy HH:mm\")"
+    }
+  ]
+}

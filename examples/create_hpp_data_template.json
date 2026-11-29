@@ -1,0 +1,9 @@
+{
+  "spec": {
+    "output": "..\\templates\\HPP_Data.rpt",
+    "overwrite": true,
+    "title": "HPP Waterfall - datasource saja (setara hasil Database Expert)",
+    "datasource": { "type": "odbc_dsn", "dsn": "DUMMY_HPP_CSV" },
+    "tables": [ { "name": "HPP_Waterfall_Dummy.csv", "alias": "WF" } ]
+  }
+}

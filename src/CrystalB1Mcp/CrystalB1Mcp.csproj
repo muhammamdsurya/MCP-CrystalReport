@@ -1,0 +1,64 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    CrystalB1Mcp - MCP server untuk membuat/mengubah/menginspeksi/export Crystal Report (SAP B1).
+    Target  : .NET Framework 4.8; platform x64 (default) atau x86 -> samakan dengan bitness
+              Crystal Designer & driver ODBC yang dipakai.
+    Build   : dotnet build -c Release [-p:PlatformTarget=x86]   (atau pakai build.ps1)
+    Butuh   : SAP Crystal Reports, developer version for Microsoft Visual Studio (13.0.x)
+              -> assembly CrystalDecisions.* di CrystalDotnetDir (fallback: GAC).
+    Dibuat  : 2026-11-29
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <PlatformTarget Condition="'$(PlatformTarget)' == ''">x64</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <LangVersion>7.3</LangVersion>
+    <RootNamespace>CrystalB1Mcp</RootNamespace>
+    <AssemblyName>CrystalB1Mcp</AssemblyName>
+    <Version>0.2.0</Version>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+    <!-- Bila HintPath tidak cocok, MSBuild tetap mencari assembly Crystal di GAC. -->
+    <AssemblySearchPaths>$(AssemblySearchPaths);{GAC}</AssemblySearchPaths>
+    <CrystalArchDir Condition="'$(PlatformTarget)' == 'x86'">win32_x86</CrystalArchDir>
+    <CrystalArchDir Condition="'$(PlatformTarget)' != 'x86'">win64_x64</CrystalArchDir>
+    <CrystalDotnetDir Condition="'$(CrystalDotnetDir)' == ''">C:\Program Files (x86)\SAP BusinessObjects\Crystal Reports for .NET Framework 4.0\Common\SAP BusinessObjects Enterprise XI 4.0\$(CrystalArchDir)\dotnet</CrystalDotnetDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="System.Data" />
+    <Reference Include="System.Drawing" />
+  </ItemGroup>
+
+  <!-- dotnet build tidak bisa resolve {GAC}. Bila CrystalDotnetDir tidak berisi assembly Crystal
+       (umum pada runtime SP terbaru), referensikan langsung file di GAC_MSIL (versi 13.x apa pun). -->
+  <PropertyGroup>
+    <CrystalUseGac Condition="!Exists('$(CrystalDotnetDir)\CrystalDecisions.CrystalReports.Engine.dll')">true</CrystalUseGac>
+    <CrystalGac>$(WINDIR)\Microsoft.NET\assembly\GAC_MSIL</CrystalGac>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(CrystalUseGac)' == 'true'">
+    <Reference Include="$(CrystalGac)\CrystalDecisions.CrystalReports.Engine\v4.0_13.*\CrystalDecisions.CrystalReports.Engine.dll" Private="False" />
+    <Reference Include="$(CrystalGac)\CrystalDecisions.Shared\v4.0_13.*\CrystalDecisions.Shared.dll" Private="False" />
+    <Reference Include="$(CrystalGac)\CrystalDecisions.ReportAppServer.ClientDoc\v4.0_13.*\CrystalDecisions.ReportAppServer.ClientDoc.dll" Private="False" />
+    <Reference Include="$(CrystalGac)\CrystalDecisions.ReportAppServer.Controllers\v4.0_13.*\CrystalDecisions.ReportAppServer.Controllers.dll" Private="False" />
+    <Reference Include="$(CrystalGac)\CrystalDecisions.ReportAppServer.DataDefModel\v4.0_13.*\CrystalDecisions.ReportAppServer.DataDefModel.dll" Private="False" />
+    <Reference Include="$(CrystalGac)\CrystalDecisions.ReportAppServer.ReportDefModel\v4.0_13.*\CrystalDecisions.ReportAppServer.ReportDefModel.dll" Private="False" />
+    <Reference Include="$(CrystalGac)\CrystalDecisions.ReportAppServer.CommonObjectModel\v4.0_13.*\CrystalDecisions.ReportAppServer.CommonObjectModel.dll" Private="False" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(CrystalUseGac)' != 'true'">
+    <Reference Include="CrystalDecisions.CrystalReports.Engine"><HintPath>$(CrystalDotnetDir)\CrystalDecisions.CrystalReports.Engine.dll</HintPath><Private>False</Private></Reference>
+    <Reference Include="CrystalDecisions.Shared"><HintPath>$(CrystalDotnetDir)\CrystalDecisions.Shared.dll</HintPath><Private>False</Private></Reference>
+    <Reference Include="CrystalDecisions.ReportAppServer.ClientDoc"><HintPath>$(CrystalDotnetDir)\CrystalDecisions.ReportAppServer.ClientDoc.dll</HintPath><Private>False</Private></Reference>
+    <Reference Include="CrystalDecisions.ReportAppServer.Controllers"><HintPath>$(CrystalDotnetDir)\CrystalDecisions.ReportAppServer.Controllers.dll</HintPath><Private>False</Private></Reference>
+    <Reference Include="CrystalDecisions.ReportAppServer.DataDefModel"><HintPath>$(CrystalDotnetDir)\CrystalDecisions.ReportAppServer.DataDefModel.dll</HintPath><Private>False</Private></Reference>
+    <Reference Include="CrystalDecisions.ReportAppServer.ReportDefModel"><HintPath>$(CrystalDotnetDir)\CrystalDecisions.ReportAppServer.ReportDefModel.dll</HintPath><Private>False</Private></Reference>
+    <Reference Include="CrystalDecisions.ReportAppServer.CommonObjectModel"><HintPath>$(CrystalDotnetDir)\CrystalDecisions.ReportAppServer.CommonObjectModel.dll</HintPath><Private>False</Private></Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Docs\tools.json" LogicalName="CrystalB1Mcp.Docs.tools.json" />
+    <EmbeddedResource Include="Docs\SPEC_REFERENCE.md" LogicalName="CrystalB1Mcp.Docs.SPEC_REFERENCE.md" />
+  </ItemGroup>
+</Project>

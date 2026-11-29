@@ -1,0 +1,6 @@
+DeliveryNo,DeliveryDate,CardCode,CardName,ItemCode,ItemName,DeliveryWhsCode,BaseCostPerUnit,FinalDeliveryHPPPerUnit,TotalIncreasePerUnit,SumStepChangePerUnit,ReconciliationDifference,DeliveryQuantity,DeliveryTotalHPP,Scenario
+112511101,2025-11-15,C-DMY-0001,PT Sumber Pangan Contoh (Dummy),01-01-01-990100-0001,Gula Kristal Putih 50 Kg (Dummy),WKP9,372.4150,511.7482,139.3332,139.3332,0.0000,860,440103.4520,Rebag di gudang transit
+112511101,2025-11-15,C-DMY-0001,PT Sumber Pangan Contoh (Dummy),01-01-01-990100-0002,Gula Kristal Putih 25 Kg (Dummy),WKP9,196.4410,234.8477,38.4067,38.4067,0.0000,640,150302.5280,Tidak ada adjustment
+112511118,2025-11-20,C-DMY-0002,CV Mitra Niaga Contoh (Dummy),01-02-01-990200-0001,Beras Medium 25 Kg (Dummy),WKP3,298.1500,310.6090,12.4590,12.4590,0.0000,1150,357200.3500,Saldo lama gudang tujuan lebih murah
+112511125,2025-11-24,C-DMY-0003,PT Distribusi Nusantara Contoh (Dummy),01-03-02-990300-0001,Tepung Terigu Protein Sedang 25 Kg (Dummy),WKP5,212.6044,266.0627,53.4583,53.4583,0.0000,2000,532125.4000,Rebag + reval setelah transfer
+112511131,2025-11-28,C-DMY-0004,UD Tani Makmur Contoh (Dummy),02-01-01-990400-0001,Pupuk Urea Granul 50 Kg (Dummy),WKP9,342.0000,369.9826,27.9826,27.9826,0.0000,1500,554973.9000,"Gudang tujuan kosong, tidak ada efek mixing"

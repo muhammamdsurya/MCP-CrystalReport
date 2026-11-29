@@ -1,0 +1,8 @@
+{
+  "path": "HPP_Waterfall_Template.rpt",
+  "format": "pdf",
+  "logon": {
+    "dsn": "DUMMY_HPP_CSV"
+  },
+  "previewChars": 9000
+}

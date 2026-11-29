@@ -1,0 +1,10 @@
+{
+  "path": "HPP_Waterfall_Mockup_v2.rpt",
+  "format": "pdf",
+  "parameters": {
+    "DeliveryNo": 112511125
+  },
+  "logon": {
+    "dsn": "DUMMY_HPP_CSV"
+  }
+}

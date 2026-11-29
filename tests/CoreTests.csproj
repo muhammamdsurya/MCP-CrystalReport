@@ -1,0 +1,17 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Uji lapisan non-Crystal (JSON, path guard, translator, protokol MCP). Tidak butuh runtime Crystal.
+       Jalankan: dotnet run -c Release (argumen: folder examples) -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <AssemblyName>CoreTests</AssemblyName>
+    <RootNamespace>CrystalB1Mcp.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Microsoft.CSharp" />
+    <Compile Include="..\src\CrystalB1Mcp\Core\*.cs" Link="Core\%(Filename).cs" />
+    <EmbeddedResource Include="..\src\CrystalB1Mcp\Docs\tools.json" LogicalName="CrystalB1Mcp.Docs.tools.json" />
+    <EmbeddedResource Include="..\src\CrystalB1Mcp\Docs\SPEC_REFERENCE.md" LogicalName="CrystalB1Mcp.Docs.SPEC_REFERENCE.md" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,32 @@
+{
+  "spec": {
+    "template": "HPP_Data.rpt",
+    "output": "HPP_Waterfall_Layout.rpt",
+    "overwrite": true,
+    "formulas": [
+      { "name": "Rute", "text": "if IsNull({WF.FromWarehouse}) or {WF.FromWarehouse} = \"\" then {WF.ToWarehouse} else {WF.FromWarehouse} & \" -> \" & {WF.ToWarehouse}" },
+      { "name": "TglRef", "text": "if IsNull({WF.ReferenceDate}) then \"\" else ToText({WF.ReferenceDate}, \"dd-MMM-yyyy\")" }
+    ],
+    "sorts": [ { "field": "WF.StageOrder", "direction": "asc" } ],
+    "layout": {
+      "title": "PEMBUKTIAN HPP DELIVERY - WATERFALL COST PER UNIT",
+      "subtitle": "Mockup - data dummy (bukan data riil)",
+      "font": { "name": "Arial", "size": 8 },
+      "groups": [
+        { "field": "WF.DeliveryNo", "label": "Delivery No.", "decimals": 0, "thousands": false, "show": ["WF.CardCode", "WF.CardName"] },
+        { "field": "WF.ItemCode", "label": "Item", "show": ["WF.ItemName", "WF.DeliveryWhsCode"] }
+      ],
+      "columns": [
+        { "field": "WF.StageOrder", "label": "Stage", "width": 0.5, "decimals": 0 },
+        { "field": "WF.StageName", "label": "Tahap", "width": 3 },
+        { "field": "WF.ReferenceDocument", "label": "Dokumen Referensi", "width": 2.4 },
+        { "field": "@TglRef", "label": "Tanggal", "width": 1, "align": "center" },
+        { "field": "@Rute", "label": "Gudang", "width": 1.1, "align": "center" },
+        { "field": "WF.CostPerUnit", "label": "Cost/Unit", "width": 1.3, "decimals": 4, "thousands": true },
+        { "field": "WF.StepChangePerUnit", "label": "Perubahan/Unit", "width": 1.3, "decimals": 4, "thousands": true, "total": "sum" },
+        { "field": "WF.AmountLC", "label": "Amount LC", "width": 1.4, "decimals": 2, "thousands": true, "total": "sum" },
+        { "field": "WF.Quantity", "label": "Qty", "width": 1, "decimals": 2, "thousands": true }
+      ]
+    }
+  }
+}

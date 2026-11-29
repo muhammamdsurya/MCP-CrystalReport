@@ -1,0 +1,112 @@
+[
+  {
+    "name": "server_info",
+    "description": "Show Crystal MCP server configuration: working folders (templates/output), allowed folders, default template & DSN, Crystal runtime version and process bitness (32/64-bit, which must match the ODBC driver). Call this first in a session.",
+    "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+  },
+  {
+    "name": "get_spec_reference",
+    "description": "Return the full reference for the create_report spec and modify_report operations: section names, field reference syntax ({Alias.Field}, @Formula, ?Param), twips units, object types, and examples. Read this before writing a spec for the first time.",
+    "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+  },
+  {
+    "name": "list_odbc_dsn",
+    "description": "List ODBC DSNs (User and System) on this machine with their driver names, as seen by this server process's bitness.",
+    "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+  },
+  {
+    "name": "describe_dsn",
+    "description": "Open an ODBC DSN. Without 'table': list tables (CSV files appear as e.g. 'HPP_Waterfall_Dummy#csv'). With 'table': list columns (name, ODBC type, .NET type) plus up to sampleRows sample rows. Use the exact table name returned here in add_table.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "dsn": { "type": "string" },
+        "table": { "type": "string", "description": "Table name exactly as listed. Optional." },
+        "user": { "type": "string" },
+        "password": { "type": "string" },
+        "sampleRows": { "type": "integer", "default": 5, "minimum": 0, "maximum": 50 }
+      },
+      "required": ["dsn"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_reports",
+    "description": "List .rpt files in the template folder, output folder, or another allowed folder.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "folder": { "type": "string", "description": "'templates', 'output' (default), or an absolute path inside an allowed folder." }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "create_report",
+    "description": "Create a new .rpt from a declarative JSON spec, starting from a template .rpt. Preferred: the template already holds the database (made in Crystal Database Expert: SQL Server/HANA/ODBC/Command) -> omit datasource/tables and give 'layout' {title, groups[{field,label,show}], columns[{field,label,width(relative),decimals,total:'sum'}]}; the server computes all positions, headers, group/grand totals and page footer. Low-level alternative: datasource (ODBC DSN), tables/commands, links and sections with objects in twips. Also: parameters, formulas, sorts, recordSelection, page. Runs as an ordered operation list; the result returns a per-operation log. On error nothing is saved unless continueOnError=true. Call get_spec_reference first.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "spec": {
+          "type": "object",
+          "description": "Report spec. Keys: output (required, .rpt), template, overwrite, title, layout{title,subtitle,font,groups,columns,grandTotal,printDate,pageNumber,width}, datasource{type:'odbc_dsn',dsn,user,password} (omit when template has its database), tables[{name,alias}], commands[{alias,sql}], links[{from,to,join}], parameters[{name,type,prompt,multi}], formulas[{name,text,syntax}], groups[{field}], sorts[{field,direction}], recordSelection, page{orientation,paper,margins{left,top,right,bottom}}, sections{<SectionName>:{height,suppress,objects[...]}}, continueOnError.",
+          "properties": {
+            "output": { "type": "string" },
+            "template": { "type": "string" },
+            "overwrite": { "type": "boolean" }
+          },
+          "required": ["output"]
+        }
+      },
+      "required": ["spec"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "modify_report",
+    "description": "Change an existing .rpt with an ordered list of operations (same operations create_report uses): set_datasource_dsn, add_table, add_command, add_link, add_parameter, add_formula, set_formula, remove_formula, set_record_selection, add_group, add_sort, set_page, set_title, set_section, add_object, remove_object, move_object, set_text. Saves to 'output', or overwrites 'source' when output is empty; a .bak copy is made first when overwriting. Use inspect_report first to get section and object names.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "source": { "type": "string", "description": ".rpt to change (relative path = output folder)." },
+        "output": { "type": "string", "description": "Save to this .rpt. Empty = overwrite source." },
+        "operations": { "type": "array", "items": { "type": "object", "properties": { "op": { "type": "string" } }, "required": ["op"] } },
+        "continueOnError": { "type": "boolean", "default": false },
+        "backup": { "type": "boolean", "default": true }
+      },
+      "required": ["source", "operations"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "inspect_report",
+    "description": "Read an .rpt's structure: summary info, page setup, tables with connection & fields ({name, type, ref}; use ref such as {WF.CostPerUnit} in specs and formulas), links, parameters, formulas (with text), groups, sorts, record selection, areas/sections (canonical names such as GroupHeader1, with height & suppress) and every object (name, kind, position in twips, data source/text), plus subreports.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": { "type": "string" },
+        "includeFormulaText": { "type": "boolean", "default": true },
+        "includeFields": { "type": "boolean", "default": true }
+      },
+      "required": ["path"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "export_report",
+    "description": "Run the report against its datasource and export it (pdf default; also text, csv, xls, xlsx, doc, rtf). Returns the output path, page count and, by default, a plain-text rendering of the first pages so you can check content and layout. Use logon to point at a DSN at runtime. Parameter values: {name: value} or {name: [v1, v2]} for multi-value; dates as 'yyyy-MM-dd'.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": { "type": "string" },
+        "format": { "type": "string", "enum": ["pdf", "text", "csv", "xls", "xlsx", "doc", "rtf"], "default": "pdf" },
+        "output": { "type": "string", "description": "Output file; default = same name as the report in the output folder." },
+        "parameters": { "type": "object" },
+        "logon": { "type": "object", "properties": { "dsn": { "type": "string" }, "user": { "type": "string" }, "password": { "type": "string" } } },
+        "previewChars": { "type": "integer", "default": 6000, "minimum": 0, "maximum": 50000 }
+      },
+      "required": ["path"],
+      "additionalProperties": false
+    }
+  }
+]
