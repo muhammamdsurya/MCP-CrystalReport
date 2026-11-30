@@ -1,0 +1,44 @@
+[textPreview]
+                                            PEMBUKTIAN HPP DELIVERY - WATERFALL COST PER UNIT
+
+                                                  Mockup - data dummy (bukan data riil)
+StageTahap                          Dokumen Referensi          Tanggal    Gudang        Cost/Unit Perubahan/Uni      Amount LC        Qty
+
+Delivery  112511101            C-DMY-0001                                           PT Sumber Pangan Contoh (Dummy)
+ Item  01-01-01-990100-0001 Gula Kristal Putih 50 Kg (Dummy)                       WKP9
+   10Harga awal barang masuk gudang 302511101                 10-Nov-202WHP2 -> WHB      372,4150
+   11Setelah freight pusat ke-1     OWTR 302511101 / Reval 6  10-Nov-202WHP2 -> WHB      411,3270       38,9120      37.939,20   1.200,00
+   12Setelah freight pusat ke-2     OWTR 302511102 / Reval 6  12-Nov-202WHP2 -> WHB      413,4317        2,1047       3.451,71     800,00
+   50Setelah adjustment/rebag di gu 112511132                 14-Nov-202WHB1 -> WKP      412,4442       -0,9875
+   60Moving average awal di gudang  112511132                 14-Nov-202WHB1 -> WKP      500,6852       88,2410
+   70Setelah freight transit        OWTR 112511132 / Reval 6  14-Nov-202WHB1 -> WKP      511,7482       11,0630
+   80HPP Delivery                   112511101                 15-Nov-202   WKP9          511,7482    0,0000         440.103,45     860,00
+                                                                                       Total Item      139,3332     481.494,36
+
+ Item  01-01-01-990100-0002 Gula Kristal Putih 25 Kg (Dummy)                       WKP9
+   10Harga awal barang masuk gudang 302511103                 10-Nov-202WHP2 -> WHB      196,4410
+   11Setelah freight pusat ke-1     OWTR 302511103 / Reval 6  10-Nov-202WHP2 -> WHB      217,3225       20,8815      43.851,15   1.500,00
+   50Setelah adjustment/rebag di gu 112511133                 14-Nov-202WHB1 -> WKP      217,3225    0,0000
+   60Moving average awal di gudang  112511133                 14-Nov-202WHB1 -> WKP      229,6270       12,3045
+   70Setelah freight transit        OWTR 112511133 / Reval 6  14-Nov-202WHB1 -> WKP      234,8477        5,2207
+   80HPP Delivery                   112511101                 15-Nov-202   WKP9          234,8477    0,0000         150.302,53     640,00
+                                                                                       Total Item       38,4067     194.153,68
+
+                                                                                Total Delivery No.     177,7399     675.648,04
+
+Delivery  112511118            C-DMY-0002                                           CV Mitra Niaga Contoh (Dummy)
+ Item  01-02-01-990200-0001 Beras Medium 25 Kg (Dummy)                             WKP3
+   10Harga awal barang masuk gudang 302511120                 13-Nov-202WHP2 -> WHB      298,1500
+   11Setelah freight pusat ke-1     OWTR 302511120 / Reval 6  13-Nov-202WHP2 -> WHB      316,8850       18,7350      59.952,00   2.000,00
+   50Setelah adjustment/rebag di gu 112511150                 18-Nov-202WHB2 -> WKP      317,3675        0,4825
+   60Moving average awal di gudang  112511150                 18-Nov-202WHB2 -> WKP      302,7055      -14,6620
+   70Setelah freight transit        OWTR 112511150 / Reval 6  18-Nov-202WHB2 -> WKP      310,6090        7,9035
+   80HPP Delivery                   112511118                 20-Nov-202   WKP3          310,6090    0,0000         357.200,35   1.150,00
+                                                                                       Total Item       12,4590     417.152,35
+
+                                                                                Total Delivery No.      12,4590     417.152,35
+
+Delivery  112511125            C-DMY-0003                                           PT Distribusi Nusantara Contoh (Dummy)
+ Item  01-03-02-990300-0001 Tepung Terigu Protein Sedang 25 Kg (Dummy)             WKP5
+   10Harga awal bara
+...[dipotong]

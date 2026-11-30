@@ -1,0 +1,22 @@
+[textPreview]
+
+                                        PEMBUKTIAN HPP DELIVERY - WATERFALL COST PER UNIT
+
+                                           Mockup - data dummy, filter per Delivery No                  Dicetak: <waktu>
+ No Tahap                      Dok. Referensi              Tanggal    Gudang    Cost/Unit Perubahan Kumulatif  Amount LC      Qty
+
+Delivery  112511125 24-Nov-202  C-DMY-0003 PT Distribusi Nusantara Contoh (Dummy)
+ Item    01-03-02-990300-000 Tepung Terigu Protein Sedang 25 Kg (Dummy)     Gudang  WKP5
+ 10 Harga awal barang masuk gud302511130                  14-Nov-20 WHP1 -> WH   212,6044           0,0000
+ 11 Setelah freight pusat ke-1 OWTR 302511130 / Reval 612 14-Nov-20 WHP1 -> WH   222,0454    9,4410    9,4410  16.993,80 1.000,00
+ 12 Setelah freight pusat ke-2 OWTR 302511134 / Reval 612 17-Nov-20 WHP1 -> WH   228,1742    6,1288   15,5698  18.079,96 1.500,00
+ 13 Setelah freight pusat ke-3 OWTR 302511139 / Reval 612 20-Nov-20 WHP1 -> WH   231,4813    3,3071   18,8769  11.244,14   900,00
+ 50 Setelah adjustment/rebag di112511160                  22-Nov-20 WHB1 -> WK   233,4977    2,0164   20,8933
+ 60 Moving average awal di guda112511160                  22-Nov-20 WHB1 -> WK   259,2707   25,7730   46,6663
+ 70 Setelah freight transit    OWTR 112511160 / Reval 612 22-Nov-20 WHB1 -> WK   265,7109    6,4402   53,1065
+ 80 HPP Delivery               112511125                  24-Nov-20    WKP5      266,0627    0,3518   53,4583 532.125,40 2.000,00
+                                                                 Total perubahan per unit   53,4583
+                                                                 HPP Delivery - Base Cost   53,4583
+                                                           Selisih rekonsiliasi (harus 0) 0,000000
+
+                                                                                                                  Halaman 1 dari 1

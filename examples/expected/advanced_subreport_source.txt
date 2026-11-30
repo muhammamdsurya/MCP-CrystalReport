@@ -1,0 +1,12 @@
+[verify]
+tables: 1
+parameters: 0
+formulas: 0
+groups: 0
+sections:
+  ReportHeader: 4 objek, tinggi 260
+  PageHeader: 0 objek, tinggi 1575
+  PageHeader:2: 0 objek, tinggi 600
+  Details: 4 objek, tinggi 240
+  ReportFooter: 0 objek, tinggi 600
+  PageFooter: 0 objek, tinggi 600
