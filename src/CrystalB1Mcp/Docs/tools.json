@@ -64,12 +64,13 @@
   },
   {
     "name": "modify_report",
-    "description": "Change an existing .rpt with an ordered list of operations (same operations create_report uses): set_datasource_dsn, add_table, add_command, add_link, add_parameter, add_formula, set_formula, remove_formula, set_record_selection, add_group, add_sort, set_page, set_title, set_section, add_section, add_object, format_object, remove_object, move_object, set_text, add_chart, add_subreport. Saves to 'output', or overwrites 'source' when output is empty; a .bak copy is made first when overwriting. Use inspect_report first to get section and object names.",
+    "description": "Change an existing .rpt with an ordered list of operations (same operations create_report uses): set_datasource_dsn, add_table, add_command, add_link, add_parameter, add_formula, set_formula, remove_formula, set_record_selection, add_group, add_sort, set_page, set_title, set_section, add_section, add_object, format_object, remove_object, move_object, set_text, add_chart, add_subreport. Saves to 'output', or overwrites 'source' when output is empty; a .bak copy is made first when overwriting source. An existing 'output' other than source is only replaced when overwrite=true. Use inspect_report first to get section and object names.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "source": { "type": "string", "description": ".rpt to change (relative path = output folder)." },
         "output": { "type": "string", "description": "Save to this .rpt. Empty = overwrite source." },
+        "overwrite": { "type": "boolean", "default": false, "description": "Allow replacing an existing 'output' file (not needed when overwriting source)." },
         "operations": { "type": "array", "items": { "type": "object", "properties": { "op": { "type": "string" } }, "required": ["op"] } },
         "continueOnError": { "type": "boolean", "default": false },
         "backup": { "type": "boolean", "default": true }

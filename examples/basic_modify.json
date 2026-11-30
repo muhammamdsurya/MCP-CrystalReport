@@ -1,6 +1,7 @@
 {
   "source": "Contoh_Dasar.rpt",
   "output": "Contoh_Dasar_v2.rpt",
+  "overwrite": true,
   "operations": [
     {
       "op": "add_parameter",

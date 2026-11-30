@@ -7,6 +7,7 @@ using System.Collections.Generic;
 
 namespace CrystalB1Mcp.Core
 {
+    /// <summary>Operasi terhadap file .rpt. Implementasi asli: Crystal.CrystalEngine.</summary>
     public interface IReportEngine
     {
         /// <summary>Versi runtime Crystal, bitness proses, dsb.</summary>
@@ -23,9 +24,13 @@ namespace CrystalB1Mcp.Core
         Dictionary<string, object> Apply(string basePath, string outPath, List<ReportOp> ops, bool continueOnError);
     }
 
+    /// <summary>Akses katalog ODBC. Implementasi asli: Odbc.OdbcCatalog.</summary>
     public interface IOdbcCatalog
     {
+        /// <summary>Daftar DSN User + System yang terlihat oleh bitness proses ini.</summary>
         List<object> ListDsn();
+
+        /// <summary>Tanpa table: daftar tabel. Dengan table: kolom + contoh baris (sampleRows).</summary>
         Dictionary<string, object> Describe(string dsn, string table, string user, string password, int sampleRows);
     }
 }

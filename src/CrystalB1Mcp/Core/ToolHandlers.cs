@@ -10,11 +10,31 @@ using System.Linq;
 
 namespace CrystalB1Mcp.Core
 {
+    /// <summary>Satu format export: ekstensi file hasil + nama member enum ExportFormatType Crystal.</summary>
+    public class ExportFormat
+    {
+        public string Ext;           // mis. ".pdf"
+        public string CrystalType;   // mis. "PortableDocFormat"
+    }
+
+    /// <summary>Handler untuk setiap tool di Docs/tools.json. Parameter 'a' di setiap handler = argumen tool dari agen.</summary>
     public class ToolHandlers
     {
-        readonly ServerConfig _cfg;
-        readonly IReportEngine _engine;
-        readonly IOdbcCatalog _odbc;
+        /// <summary>Format export yang didukung. Satu sumber untuk ToolHandlers dan CrystalEngine (tools.json dicek oleh test).</summary>
+        public static readonly Dictionary<string, ExportFormat> ExportFormats = new Dictionary<string, ExportFormat>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "pdf",  new ExportFormat { Ext = ".pdf",  CrystalType = "PortableDocFormat" } },
+            { "text", new ExportFormat { Ext = ".txt",  CrystalType = "Text" } },
+            { "csv",  new ExportFormat { Ext = ".csv",  CrystalType = "CharacterSeparatedValues" } },
+            { "xls",  new ExportFormat { Ext = ".xls",  CrystalType = "Excel" } },
+            { "xlsx", new ExportFormat { Ext = ".xlsx", CrystalType = "ExcelWorkbook" } },
+            { "doc",  new ExportFormat { Ext = ".doc",  CrystalType = "WordForWindows" } },
+            { "rtf",  new ExportFormat { Ext = ".rtf",  CrystalType = "RichText" } },
+        };
+
+        readonly ServerConfig _cfg;      // folder kerja + path guard
+        readonly IReportEngine _engine;  // Crystal (asli) atau FakeEngine (test)
+        readonly IOdbcCatalog _odbc;     // katalog ODBC (asli) atau FakeOdbc (test)
 
         public ToolHandlers(ServerConfig cfg, IReportEngine engine, IOdbcCatalog odbc)
         {
@@ -23,6 +43,7 @@ namespace CrystalB1Mcp.Core
             _odbc = odbc;
         }
 
+        /// <summary>Peta nama tool -> handler. Nama harus sama dengan Docs/tools.json.</summary>
         public Dictionary<string, Func<Dictionary<string, object>, ToolResult>> All()
         {
             return new Dictionary<string, Func<Dictionary<string, object>, ToolResult>>
@@ -39,6 +60,7 @@ namespace CrystalB1Mcp.Core
             };
         }
 
+        /// <summary>Konfigurasi, status template default, dan info runtime Crystal.</summary>
         ToolResult ServerInfo(Dictionary<string, object> a)
         {
             var r = J.Obj();
@@ -50,14 +72,16 @@ namespace CrystalB1Mcp.Core
             return ToolResult.Ok(r);
         }
 
+        /// <summary>Daftar tabel atau kolom + contoh data dari DSN ODBC.</summary>
         ToolResult DescribeDsn(Dictionary<string, object> a)
         {
             var dsn = a.Str("dsn");
             if (string.IsNullOrWhiteSpace(dsn)) return ToolResult.Fail("Argumen 'dsn' wajib.");
-            int rows = Math.Max(0, Math.Min(50, a.Int("sampleRows", 5)));
+            int rows = Math.Max(0, Math.Min(50, a.Int("sampleRows", 5)));   // dibatasi 0..50 baris
             return ToolResult.Ok(_odbc.Describe(dsn, a.Str("table"), a.Str("user"), a.Str("password"), rows));
         }
 
+        /// <summary>Daftar .rpt di folder templates, output (default), atau folder lain yang diizinkan.</summary>
         ToolResult ListReports(Dictionary<string, object> a)
         {
             var f = a.Str("folder", "output");
@@ -81,18 +105,19 @@ namespace CrystalB1Mcp.Core
             return ToolResult.Ok(r);
         }
 
+        /// <summary>Buat .rpt baru: template + spec -> daftar operasi -> engine.Apply.</summary>
         ToolResult CreateReport(Dictionary<string, object> a)
         {
             var spec = a.ObjOf("spec");
             if (spec == null) return ToolResult.Fail("Argumen 'spec' wajib berupa objek.");
-            if (!spec.Has("output")) return ToolResult.Fail("spec.output wajib (nama file .rpt).");
+            if (Opt(spec, "output") == null) return ToolResult.Fail("spec.output wajib (nama file .rpt).");
 
-            string template = _cfg.Resolve(spec.Str("template", _cfg.DefaultTemplate), _cfg.TemplateDir, ".rpt");
+            string template = _cfg.Resolve(Opt(spec, "template") ?? _cfg.DefaultTemplate, _cfg.TemplateDir, ".rpt");
             if (!File.Exists(template))
                 return ToolResult.Fail("Template tidak ditemukan: " + template +
                     ". Buat blank report di Crystal Designer (tanpa datasource) lalu simpan ke folder template, atau isi spec.template.");
 
-            string output = _cfg.Resolve(spec.Str("output"), _cfg.OutputDir, ".rpt");
+            string output = _cfg.Resolve(Opt(spec, "output"), _cfg.OutputDir, ".rpt");
             if (File.Exists(output) && !spec.Bool("overwrite"))
                 return ToolResult.Fail("File output sudah ada: " + output + ". Set spec.overwrite=true atau pakai modify_report.");
             if (string.Equals(template, output, StringComparison.OrdinalIgnoreCase))
@@ -123,12 +148,17 @@ namespace CrystalB1Mcp.Core
             return Wrap(res);
         }
 
+        /// <summary>
+        /// Ubah .rpt yang ada. Output kosong = timpa source (dengan .bak).
+        /// Output lain yang sudah ada hanya ditimpa bila overwrite=true (aturan sama dengan create_report).
+        /// </summary>
         ToolResult ModifyReport(Dictionary<string, object> a)
         {
             string source = _cfg.Resolve(a.Str("source"), _cfg.OutputDir, ".rpt", mustExist: true);
-            string output = a.Has("output") && a.Str("output").Trim().Length > 0
-                ? _cfg.Resolve(a.Str("output"), _cfg.OutputDir, ".rpt")
-                : source;
+            string output = Opt(a, "output") != null ? _cfg.Resolve(Opt(a, "output"), _cfg.OutputDir, ".rpt") : source;
+            bool inPlace = string.Equals(source, output, StringComparison.OrdinalIgnoreCase);
+            if (!inPlace && File.Exists(output) && !a.Bool("overwrite"))
+                return ToolResult.Fail("File output sudah ada: " + output + ". Set overwrite=true, atau kosongkan output untuk menimpa source (dengan .bak).");
 
             var ops = SpecTranslator.FromOperationList(a.Arr("operations"));
             if (ops.Count == 0) return ToolResult.Fail("'operations' kosong.");
@@ -137,9 +167,12 @@ namespace CrystalB1Mcp.Core
             ResolveSubreportPaths(ops);
 
             string backup = null;
-            if (string.Equals(source, output, StringComparison.OrdinalIgnoreCase) && a.Bool("backup", true))
+            if (inPlace && a.Bool("backup", true))
             {
-                backup = source + "." + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".bak";
+                // Nama unik: milidetik, plus nomor urut bila tetap bentrok (dua modify di waktu yang sama).
+                string stamp = source + "." + DateTime.Now.ToString("yyyyMMdd_HHmmssfff");
+                backup = stamp + ".bak";
+                for (int n = 2; File.Exists(backup); n++) backup = stamp + "_" + n + ".bak";
                 File.Copy(source, backup, false);
             }
             var res = _engine.Apply(source, output, ops, a.Bool("continueOnError"));
@@ -147,27 +180,26 @@ namespace CrystalB1Mcp.Core
             return Wrap(res);
         }
 
+        /// <summary>Baca struktur .rpt (relatif = folder output).</summary>
         ToolResult Inspect(Dictionary<string, object> a)
         {
             string path = _cfg.Resolve(a.Str("path"), _cfg.OutputDir, ".rpt", mustExist: true);
             return ToolResult.Ok(_engine.Inspect(path, a.Bool("includeFormulaText", true), a.Bool("includeFields", true)));
         }
 
+        /// <summary>Export .rpt. Output default = nama report + ekstensi format, di folder output.</summary>
         ToolResult Export(Dictionary<string, object> a)
         {
             string path = _cfg.Resolve(a.Str("path"), _cfg.OutputDir, ".rpt", mustExist: true);
             string format = (a.Str("format", "pdf") ?? "pdf").ToLowerInvariant();
-            var ext = new Dictionary<string, string>
-            {
-                { "pdf", ".pdf" }, { "text", ".txt" }, { "csv", ".csv" }, { "xls", ".xls" },
-                { "xlsx", ".xlsx" }, { "doc", ".doc" }, { "rtf", ".rtf" }
-            };
-            if (!ext.ContainsKey(format)) return ToolResult.Fail("Format tidak didukung: " + format);
-            string output = a.Has("output")
-                ? _cfg.Resolve(a.Str("output"), _cfg.OutputDir, ext[format])
-                : Path.Combine(_cfg.OutputDir, Path.GetFileNameWithoutExtension(path) + ext[format]);
+            ExportFormat fmt;
+            if (!ExportFormats.TryGetValue(format, out fmt))
+                return ToolResult.Fail("Format tidak didukung: " + format + ". Pilihan: " + string.Join(", ", ExportFormats.Keys));
+            string output = Opt(a, "output") != null
+                ? _cfg.Resolve(Opt(a, "output"), _cfg.OutputDir, fmt.Ext)
+                : Path.Combine(_cfg.OutputDir, Path.GetFileNameWithoutExtension(path) + fmt.Ext);
             Directory.CreateDirectory(Path.GetDirectoryName(output));
-            int preview = Math.Max(0, Math.Min(50000, a.Int("previewChars", 6000)));
+            int preview = Math.Max(0, Math.Min(50000, a.Int("previewChars", 6000)));   // dibatasi 0..50000 karakter
             var res = _engine.Export(path, format, output, a.ObjOf("parameters"), a.ObjOf("logon"), preview);
             return Wrap(res);
         }
@@ -184,6 +216,14 @@ namespace CrystalB1Mcp.Core
             }
         }
 
+        /// <summary>Argumen teks opsional: null bila tidak ada atau hanya spasi (string kosong = tidak diisi).</summary>
+        static string Opt(Dictionary<string, object> a, string key)
+        {
+            var s = a.Str(key);
+            return string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+        }
+
+        /// <summary>Hasil engine -> ToolResult; success=false menjadi isError.</summary>
         static ToolResult Wrap(Dictionary<string, object> res)
         {
             bool ok = res.Bool("success", true);

@@ -13,12 +13,15 @@ using System.Text;
 
 namespace CrystalB1Mcp.Core
 {
+    /// <summary>Hasil satu tool: Payload (string atau objek JSON) dan penanda error.</summary>
     public class ToolResult
     {
-        public object Payload;
-        public bool IsError;
+        public object Payload;   // dikirim ke agen sebagai teks (objek di-serialize ke JSON)
+        public bool IsError;     // true -> MCP "isError": agen tahu tool gagal
 
         public static ToolResult Ok(object payload) { return new ToolResult { Payload = payload }; }
+
+        /// <summary>Hasil gagal berbentuk {error, detail?}.</summary>
         public static ToolResult Fail(string message, object detail = null)
         {
             var d = J.Obj();
@@ -28,17 +31,19 @@ namespace CrystalB1Mcp.Core
         }
     }
 
+    /// <summary>Loop baca-proses-tulis pesan JSON-RPC MCP lewat stdin/stdout.</summary>
     public class McpServer
     {
         public const string ServerName = "crystal-b1-mcp";
-        public const string ServerVersion = "0.3.0";
+        public const string ServerVersion = "0.3.1";
+        // Versi protokol MCP yang dikenali; versi pertama dipakai bila client meminta versi lain.
         static readonly string[] SupportedProtocols = { "2025-06-18", "2025-03-26", "2024-11-05" };
 
-        readonly TextReader _in;
-        readonly TextWriter _out;
-        readonly TextWriter _log;
-        readonly Dictionary<string, Func<Dictionary<string, object>, ToolResult>> _handlers;
-        readonly List<object> _toolDefs;
+        readonly TextReader _in;     // stdin: pesan dari client
+        readonly TextWriter _out;    // stdout: respons ke client
+        readonly TextWriter _log;    // stderr: log diagnostik
+        readonly Dictionary<string, Func<Dictionary<string, object>, ToolResult>> _handlers;   // nama tool -> handler
+        readonly List<object> _toolDefs;   // isi Docs/tools.json untuk tools/list
 
         public McpServer(TextReader input, TextWriter output, TextWriter log,
             Dictionary<string, Func<Dictionary<string, object>, ToolResult>> handlers)
@@ -48,10 +53,12 @@ namespace CrystalB1Mcp.Core
             _log = log;
             _handlers = handlers;
             _toolDefs = (List<object>)Json.Parse(Resources.Read("tools.json"));
+            // Gagal cepat saat start bila tools.json menyebut tool yang tidak punya handler.
             var missing = _toolDefs.Cast<Dictionary<string, object>>().Select(t => t.Str("name")).Where(n => !_handlers.ContainsKey(n)).ToList();
             if (missing.Count > 0) throw new InvalidOperationException("Handler belum ada untuk tool: " + string.Join(", ", missing));
         }
 
+        /// <summary>Proses pesan baris demi baris sampai stdin ditutup oleh client.</summary>
         public void Run()
         {
             Log("start " + ServerName + " " + ServerVersion);
@@ -63,7 +70,7 @@ namespace CrystalB1Mcp.Core
                 if (response != null)
                 {
                     _out.Write(response);
-                    _out.Write('\n');
+                    _out.Write('\n');   // satu pesan per baris (newline-delimited)
                     _out.Flush();
                 }
             }
@@ -84,10 +91,10 @@ namespace CrystalB1Mcp.Core
                 return Error(null, -32700, "Parse error: " + ex.Message);
             }
 
-            object id = msg.Get("id");
-            bool isNotification = !msg.ContainsKey("id");
+            object id = msg.Get("id");                         // id request; dikembalikan apa adanya
+            bool isNotification = !msg.ContainsKey("id");      // notifikasi tidak boleh dibalas
             string method = msg.Str("method");
-            var prms = msg.ObjOf("params") ?? J.Obj();
+            var prms = msg.ObjOf("params") ?? J.Obj();         // prms = params request
 
             if (method == null)
             {
@@ -124,6 +131,7 @@ namespace CrystalB1Mcp.Core
             }
         }
 
+        /// <summary>Jawab handshake: versi protokol, kemampuan (tools), info server, dan instruksi untuk agen.</summary>
         Dictionary<string, object> Initialize(Dictionary<string, object> prms)
         {
             string requested = prms.Str("protocolVersion");
@@ -131,7 +139,7 @@ namespace CrystalB1Mcp.Core
             res["protocolVersion"] = SupportedProtocols.Contains(requested) ? requested : SupportedProtocols[0];
             var caps = J.Obj();
             var tools = J.Obj();
-            tools["listChanged"] = false;
+            tools["listChanged"] = false;   // daftar tool statis
             caps["tools"] = tools;
             res["capabilities"] = caps;
             var info = J.Obj();
@@ -146,6 +154,7 @@ namespace CrystalB1Mcp.Core
             return res;
         }
 
+        /// <summary>Jalankan handler tool. Exception diubah jadi hasil isError agar agen bisa membaca pesannya.</summary>
         Dictionary<string, object> CallTool(Dictionary<string, object> prms)
         {
             string name = prms.Str("name");
@@ -158,7 +167,7 @@ namespace CrystalB1Mcp.Core
             }
             else
             {
-                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var sw = System.Diagnostics.Stopwatch.StartNew();   // sw = pengukur durasi tool
                 try
                 {
                     tr = h(args);
@@ -172,6 +181,7 @@ namespace CrystalB1Mcp.Core
                 Log("tool " + name + " selesai " + sw.ElapsedMilliseconds + " ms" + (tr.IsError ? " (error)" : ""));
             }
 
+            // Format hasil MCP: content[] berisi satu blok teks.
             var content = new List<object>();
             var text = J.Obj();
             text["type"] = "text";
@@ -183,12 +193,14 @@ namespace CrystalB1Mcp.Core
             return res;
         }
 
+        /// <summary>Ambil exception asli dari bungkus reflection/dynamic (TargetInvocation, Aggregate).</summary>
         public static Exception Unwrap(Exception ex)
         {
             while ((ex is TargetInvocationException || ex is AggregateException) && ex.InnerException != null) ex = ex.InnerException;
             return ex;
         }
 
+        /// <summary>Pesan JSON-RPC sukses.</summary>
         string Result(object id, object result)
         {
             var d = J.Obj();
@@ -198,6 +210,7 @@ namespace CrystalB1Mcp.Core
             return Json.Serialize(d);
         }
 
+        /// <summary>Pesan JSON-RPC error (kode standar: -32700 parse, -32600 request, -32601 method, -32603 internal).</summary>
         string Error(object id, int code, string message)
         {
             var d = J.Obj();
@@ -210,12 +223,14 @@ namespace CrystalB1Mcp.Core
             return Json.Serialize(d);
         }
 
+        /// <summary>Tulis log ke stderr. Gagal menulis log diabaikan agar tidak menjatuhkan server.</summary>
         void Log(string s)
         {
             try { _log.WriteLine("[" + DateTime.Now.ToString("HH:mm:ss") + "] " + s); _log.Flush(); } catch { }
         }
     }
 
+    /// <summary>Akses file Docs (tools.json, SPEC_REFERENCE.md) yang ditanam di dalam exe.</summary>
     public static class Resources
     {
         /// <summary>Baca embedded resource berdasarkan akhiran nama (mis. "tools.json").</summary>

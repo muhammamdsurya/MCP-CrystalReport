@@ -12,8 +12,10 @@ using Microsoft.Win32;
 
 namespace CrystalB1Mcp.Odbc
 {
+    /// <summary>Implementasi IOdbcCatalog: registry untuk daftar DSN, System.Data.Odbc untuk isi database.</summary>
     public class OdbcCatalog : IOdbcCatalog
     {
+        /// <summary>DSN User (HKCU) lalu System (HKLM).</summary>
         public List<object> ListDsn()
         {
             var list = new List<object>();
@@ -22,8 +24,10 @@ namespace CrystalB1Mcp.Odbc
             return list;
         }
 
+        /// <summary>Baca DSN dari satu hive registry. scope = label "User" / "System" di hasil.</summary>
         static void Read(RegistryKey hive, string scope, List<object> list)
         {
+            // Daftar DSN: nama value = nama DSN, isi value = nama driver.
             using (var key = hive.OpenSubKey(@"Software\ODBC\ODBC.INI\ODBC Data Sources"))
             {
                 if (key == null) return;
@@ -33,6 +37,7 @@ namespace CrystalB1Mcp.Odbc
                     d["name"] = name;
                     d["scope"] = scope;
                     d["driver"] = Convert.ToString(key.GetValue(name));
+                    // Detail DSN (dk = key DSN): folder CSV, server, database, atau node HANA.
                     using (var dk = hive.OpenSubKey(@"Software\ODBC\ODBC.INI\" + name))
                     {
                         if (dk != null)
@@ -49,8 +54,14 @@ namespace CrystalB1Mcp.Odbc
             }
         }
 
+        /// <summary>
+        /// Tanpa table: daftar tabel. Dengan table: kolom + contoh baris.
+        /// Nama tabel dicocokkan dulu ke katalog database; yang dipakai di SQL adalah nama dari katalog,
+        /// bukan input agen, sehingga input tidak bisa menyisipkan perintah SQL.
+        /// </summary>
         public Dictionary<string, object> Describe(string dsn, string table, string user, string password, int sampleRows)
         {
+            // cs = connection string; builder meng-escape nilai DSN/UID/PWD.
             var cs = new OdbcConnectionStringBuilder();
             cs["DSN"] = dsn;
             if (!string.IsNullOrEmpty(user)) cs["UID"] = user;
@@ -79,9 +90,13 @@ namespace CrystalB1Mcp.Odbc
                     return res;
                 }
 
-                res["table"] = table;
+                string name = FindTable(cn, table.Trim());   // nama resmi dari katalog
+                if (name == null)
+                    throw new ArgumentException("Tabel '" + table + "' tidak ada di DSN " + dsn +
+                        ". Jalankan describe_dsn tanpa 'table' untuk melihat nama yang tersedia.");
+                res["table"] = name;
                 var cols = new List<object>();
-                foreach (DataRow r in cn.GetSchema("Columns", new[] { null, null, table }).Rows)
+                foreach (DataRow r in cn.GetSchema("Columns", new[] { null, null, name }).Rows)
                 {
                     var c = J.Obj();
                     c["name"] = Convert.ToString(r["COLUMN_NAME"]);
@@ -93,13 +108,14 @@ namespace CrystalB1Mcp.Odbc
 
                 if (sampleRows > 0)
                 {
+                    // Cara mengutip nama tabel beda antar driver: [x] (Jet/SQL Server), "x" (HANA/standar), lalu tanpa kutip.
                     Exception last = null;
-                    foreach (var quoted in new[] { "[" + table + "]", "\"" + table + "\"", table })
+                    foreach (var quoted in new[] { "[" + name.Replace("]", "]]") + "]", "\"" + name.Replace("\"", "\"\"") + "\"", name })
                     {
                         try
                         {
                             using (var cmd = new OdbcCommand("SELECT * FROM " + quoted, cn))
-                            using (var rd = cmd.ExecuteReader())
+                            using (var rd = cmd.ExecuteReader())   // rd = reader hasil query
                             {
                                 var types = new List<object>();
                                 for (int i = 0; i < rd.FieldCount; i++)
@@ -111,7 +127,7 @@ namespace CrystalB1Mcp.Odbc
                                 }
                                 res["resultTypes"] = types;
                                 var rows = new List<object>();
-                                while (rows.Count < sampleRows && rd.Read())
+                                while (rows.Count < sampleRows && rd.Read())   // baca seperlunya saja
                                 {
                                     var row = J.Obj();
                                     for (int i = 0; i < rd.FieldCount; i++)
@@ -129,6 +145,31 @@ namespace CrystalB1Mcp.Odbc
                 }
             }
             return res;
+        }
+
+        /// <summary>
+        /// Cari nama tabel/view di katalog (tanpa beda huruf besar/kecil). Null bila tidak ada.
+        /// Filter katalog ODBC berupa pola (_ dan % wildcard), jadi hasilnya dicocokkan persis lagi.
+        /// </summary>
+        static string FindTable(OdbcConnection cn, string table)
+        {
+            foreach (var coll in new[] { "Tables", "Views" })
+            {
+                DataTable dt;
+                try { dt = cn.GetSchema(coll, new[] { null, null, table }); }
+                catch
+                {
+                    try { dt = cn.GetSchema(coll); }   // driver yang tidak mendukung filter: ambil semua
+                    catch { continue; }                // driver tanpa koleksi ini (mis. Views)
+                }
+                if (!dt.Columns.Contains("TABLE_NAME")) continue;
+                foreach (DataRow r in dt.Rows)
+                {
+                    var n = Convert.ToString(r["TABLE_NAME"]);
+                    if (string.Equals(n, table, StringComparison.OrdinalIgnoreCase)) return n;
+                }
+            }
+            return null;
         }
     }
 }

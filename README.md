@@ -1,8 +1,32 @@
 # Crystal B1 MCP
 
-Server MCP untuk membuat dan mengubah Crystal Report melalui agen AI.
+Server MCP untuk membuat dan mengubah Crystal Report melalui agen AI. Berjalan di Windows, mendukung SAP Business One dan database lain.
 
-Server berjalan di Windows (stdio). Agen AI dapat membuat, mengubah, memeriksa, dan mengekspor file `.rpt`. Mendukung SAP Business One dan database lain.
+## Apa itu MCP?
+
+**MCP (Model Context Protocol)** adalah standar terbuka yang memungkinkan agen AI memakai alat di luar dirinya dengan cara yang seragam. Agen AI bisa berupa Claude, Cursor, Codex, atau GitHub Copilot. Alat di luar bisa berupa file, database, atau aplikasi. Bayangkan seperti port USB-C: satu colokan standar untuk banyak perangkat.
+
+- **MCP server** adalah program kecil yang menyediakan "tool". Proyek ini adalah MCP server.
+- **MCP client** adalah agen AI yang memanggil tool tersebut.
+- Keduanya berkomunikasi lewat stdio (pesan JSON-RPC). Agen menjalankan file `.exe` server ini di latar belakang, jadi Anda tidak perlu membukanya sendiri.
+
+Pelajari lebih lanjut: [modelcontextprotocol.io](https://modelcontextprotocol.io/docs/getting-started/intro)
+
+## Tujuan tool ini
+
+Membuat Crystal Report lewat percakapan. Anda cukup menulis kebutuhan report dalam bahasa biasa, lalu agen AI akan:
+
+1. membaca struktur data (template atau DSN ODBC),
+2. menyusun layout, group, total, format, chart, dan subreport,
+3. menyimpan file `.rpt`,
+4. mengekspor ke PDF dan membaca isinya untuk memeriksa hasil.
+
+```
+Anda (chat) -> Agen AI -> crystal-b1 (server ini) -> runtime Crystal -> file .rpt / .pdf
+                                                  -> driver ODBC     -> database
+```
+
+Crystal Reports Designer tetap dipakai untuk membuat template: logo, koneksi database, dan cross-tab. Server ini mengisi report di atas template tersebut.
 
 | Tool | Fungsi |
 |---|---|
@@ -11,7 +35,7 @@ Server berjalan di Windows (stdio). Agen AI dapat membuat, mengubah, memeriksa, 
 | `list_odbc_dsn` / `describe_dsn` | Menampilkan DSN, tabel, kolom, dan contoh data |
 | `list_reports` | Daftar `.rpt` di folder templates dan output |
 | `create_report` | Membuat `.rpt` baru dari template |
-| `modify_report` | Mengubah `.rpt` yang sudah ada, dengan cadangan `.bak` otomatis |
+| `modify_report` | Mengubah `.rpt` yang sudah ada, dengan cadangan `.bak` saat menimpa file sumber |
 | `inspect_report` | Membaca isi `.rpt`: field, formula, group, section, objek |
 | `export_report` | Mengekspor ke PDF, xlsx, csv, atau teks, beserta preview teks |
 
@@ -28,64 +52,96 @@ Kemampuan utama:
 
 ## 1. Requirements
 
-- Windows 10 atau 11.
-- Agen AI yang mendukung MCP, misalnya Claude Code, Cursor, atau Codex.
-- Crystal Reports Designer.
-- Crystal Reports runtime for Visual Studio 13.0.x.
-- .NET SDK 8 atau lebih baru, serta Git.
-- Driver database proyek, misalnya SQL Server atau HANA.
+| Kebutuhan | Keterangan | Unduh |
+|---|---|---|
+| Windows 10 atau 11 | | |
+| Agen AI yang mendukung MCP | Pilih salah satu | [Claude Desktop](https://claude.com/download), [Claude Code](https://code.claude.com/docs/en/overview), [Cursor](https://cursor.com/downloads), [VS Code](https://code.visualstudio.com/download) + GitHub Copilot, [Codex CLI](https://github.com/openai/codex) |
+| Crystal Reports Designer | Untuk membuat template. Berbayar, tersedia versi trial. CR 2016 = 32-bit, CR 2020/2025 = 64-bit. | [SAP Crystal Reports](https://www.sap.com/products/data-cloud/crystal-reports.html) |
+| Runtime SAP Crystal Reports for Visual Studio 13.0.x | Gratis. Dipakai server untuk membaca dan menulis `.rpt`. | [Unduh (SAP)](https://www.sap.com/products/data-cloud/crystal-reports.html#visual-studio), [daftar Service Pack](https://help.sap.com/docs/SUPPORT_CONTENT/crystalreports/3354091173.html) |
+| .NET SDK 8 atau lebih baru | Untuk build | [dotnet.microsoft.com](https://dotnet.microsoft.com/download) |
+| .NET Framework 4.8 | Sudah bawaan Windows 10 (1903+) dan 11. Pasang hanya bila belum ada. | [.NET Framework 4.8](https://dotnet.microsoft.com/download/dotnet-framework/net48) |
+| Git | Untuk mengunduh kode | [Git for Windows](https://git-scm.com/download/win) |
+| Driver ODBC database | Sesuai database proyek | [SQL Server](https://learn.microsoft.com/en-us/sql/connect/odbc/download-odbc-driver-for-sql-server), [SAP HANA Client](https://tools.hana.ondemand.com/#hanatools), [Access Database Engine](https://www.microsoft.com/en-us/download/details.aspx?id=54920) (driver CSV 64-bit untuk data contoh) |
 
-> **Note:** runtime, driver, dan hasil build harus memiliki bit yang sama. CR 2016 memakai 32-bit. CR 2020 dan 2025 memakai 64-bit.
+> **Penting:** runtime Crystal, driver ODBC, dan hasil build harus memiliki bit yang sama. CR 2016 memakai 32-bit. CR 2020 dan 2025 memakai 64-bit.
+
+### Cara menjalankan perintah
+
+Setiap perintah di README ini ditandai **PowerShell** atau **CMD**. Salin seluruh isi blok, tempel di jendela yang sesuai, lalu tekan Enter.
+
+- PowerShell: tekan `Win + R`, ketik `powershell`, Enter.
+- CMD: tekan `Win + R`, ketik `cmd`, Enter.
+- Perintah `git`, `claude`, dan `CrystalB1Mcp.exe` sama di kedua shell. Perbedaannya hanya pada perintah khusus PowerShell (`Get-ChildItem`, `Set-ExecutionPolicy`, file `.ps1`) dan pada tanda kutip.
+- Pindah dulu ke folder repositori (`cd MCP-CrystalReport`) sebelum menjalankan `build.ps1` atau `smoke-test.ps1`.
 
 ## 2. Installation
 
 ### Langkah 1. Periksa versi Crystal Designer
 
+**PowerShell**
 ```powershell
-Get-ChildItem "C:\Program Files (x86)\SAP BusinessObjects","C:\Program Files\SAP BusinessObjects" -Recurse -Filter crw32.exe -ErrorAction SilentlyContinue |
-  Select FullName, @{n='Versi';e={$_.VersionInfo.ProductVersion}}
+Get-ChildItem "C:\Program Files (x86)\SAP BusinessObjects","C:\Program Files\SAP BusinessObjects" -Recurse -Filter crw32.exe -ErrorAction SilentlyContinue | Select FullName, @{n='Versi';e={$_.VersionInfo.ProductVersion}}
 ```
 
-- Path `win32_x86` atau versi `14.2.x` (CR 2016): gunakan **32-bit**.
-- Path `win64_x64` atau versi `14.3.x` ke atas (CR 2020/2025): gunakan **64-bit**.
+**CMD** (hanya menampilkan lokasi file; baris yang foldernya tidak ada akan menampilkan ERROR, itu normal)
+```bat
+where /r "C:\Program Files (x86)\SAP BusinessObjects" crw32.exe
+where /r "C:\Program Files\SAP BusinessObjects" crw32.exe
+```
+
+- Path berisi `win32_x86` atau versi `14.2.x` (CR 2016): gunakan **32-bit**.
+- Path berisi `win64_x64` atau versi `14.3.x` ke atas (CR 2020/2025): gunakan **64-bit**.
 
 ### Langkah 2. Pasang runtime Crystal
 
-Unduh MSI runtime dari SAP Software Downloads, bagian *SAP Crystal Reports for Visual Studio*.
+Unduh MSI runtime dari [SAP Crystal Reports, version for Visual Studio](https://www.sap.com/products/data-cloud/crystal-reports.html#visual-studio). Daftar semua Service Pack ada di [SAP Help Portal](https://help.sap.com/docs/SUPPORT_CONTENT/crystalreports/3354091173.html). Klik kanan file MSI, lalu pilih **Run as administrator**.
 
 | Bit | File |
 |---|---|
-| 32-bit | `CRRuntime_32bit_13_0_39.msi` (SP 39, versi 32-bit terakhir) |
-| 64-bit | `CRRuntime_64bit_13_0_xx.msi` (SP terbaru) |
+| 32-bit | `CRRuntime_32bit_13_0_xx.msi` |
+| 64-bit | `CRRuntime_64bit_13_0_xx.msi` |
 
-Periksa hasil instalasi:
+Pilih Service Pack terbaru yang menyediakan bit sesuai Designer Anda. Periksa hasil instalasi:
 
+**PowerShell**
 ```powershell
 Get-ChildItem C:\Windows\Microsoft.NET\assembly\GAC_MSIL -Directory -Filter CrystalDecisions.* | Select Name
 ```
 
+**CMD**
+```bat
+dir /b C:\Windows\Microsoft.NET\assembly\GAC_MSIL\CrystalDecisions.*
+```
+
+Daftar `CrystalDecisions.CrystalReports.Engine`, `CrystalDecisions.Shared`, dan `CrystalDecisions.ReportAppServer.*` harus muncul.
+
 ### Langkah 3. Clone & build
 
+Build otomatis memakai DLL Crystal dari GAC hasil Langkah 2. Hapus `-Platform x86` untuk build 64-bit.
+
+**PowerShell**
 ```powershell
 git clone https://github.com/muhammamdsurya/MCP-CrystalReport.git
 cd MCP-CrystalReport
 Set-ExecutionPolicy -Scope Process Bypass
-
-# Salin DLL Crystal dari GAC sebagai referensi build
-New-Item C:\Tools\CrystalRefs -ItemType Directory -Force | Out-Null
-Get-ChildItem C:\Windows\Microsoft.NET\assembly\GAC_MSIL\CrystalDecisions.*, C:\Windows\Microsoft.NET\assembly\GAC_32\CrystalDecisions.* `
-  -Recurse -Filter *.dll -ErrorAction SilentlyContinue | Copy-Item -Destination C:\Tools\CrystalRefs -Force
-
-.\build.ps1 -Test -Platform x86 -CrystalDir C:\Tools\CrystalRefs   # 32-bit
-# .\build.ps1 -Test -CrystalDir C:\Tools\CrystalRefs              # 64-bit
+.\build.ps1 -Test -Platform x86
 ```
 
-Hasil :
+**CMD**
+```bat
+git clone https://github.com/muhammamdsurya/MCP-CrystalReport.git
+cd MCP-CrystalReport
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Test -Platform x86
+```
 
-- `Hasil: 37 pass, 0 fail` (uji tanpa runtime Crystal).
+Hasil yang diharapkan:
+
+- `Hasil: 48 pass, 0 fail` (uji tanpa runtime Crystal).
 - File exe tersalin ke `C:\Tools\CrystalB1Mcp`.
 - Folder `C:\CrystalMcp\templates` dan `C:\CrystalMcp\output` terbentuk.
-- `--info` menampilkan `crystalEngineVersion: 13.0.x` dan `processBitness` yang sesuai.
+- Output `--info` menampilkan `crystalEngineVersion: 13.0.x` dan `processBitness` yang sesuai.
+
+Opsi `build.ps1`: `-Platform x64|x86` (default x64), `-InstallDir <folder>` (default `C:\Tools\CrystalB1Mcp`), `-CrystalDir <folder>` (bila DLL Crystal tidak ada di GAC), `-Test` (jalankan uji dulu).
 
 ### Langkah 4. Siapkan template
 
@@ -98,7 +154,7 @@ Repositori hanya menyertakan `examples\templates\Template_Contoh.rpt`. Template 
 1. Di Crystal Designer, pilih **File > New > Blank Report**, lalu **Cancel** pada Database Expert. Alternatif: salin `Template_Contoh.rpt` ke folder templates dengan nama `Template_Logo.rpt`, lalu buka di Designer.
 2. Atur kertas, orientasi, dan margin melalui **File > Page Setup**.
 3. Letakkan logo dan judul di **Page Header** (**Insert > Picture**).
-4. Klik kanan Page Header, pilih **Insert Section Below**. Biarkan Page Header b kosong untuk isi report.
+4. Opsional, untuk spec low-level: klik kanan Page Header, pilih **Insert Section Below**, lalu biarkan Page Header b kosong sebagai tempat isi report. Pada mode `layout`, judul dan header kolom otomatis diletakkan di Page Header tepat di bawah logo, jadi Page Header b sebaiknya dibuat setipis mungkin.
 5. Simpan sebagai `C:\CrystalMcp\templates\Template_Logo.rpt`.
 
 **Template data: misalnya `Penjualan_Data.rpt`** (disarankan untuk data asli):
@@ -132,45 +188,63 @@ Gunakan konfigurasi berikut (sama dengan `mcp.example.json`). Sesuaikan nama tem
 | VS Code (GitHub Copilot) | `.vscode\mcp.json` di folder proyek. Ganti `"mcpServers"` menjadi `"servers"`. |
 | Aplikasi MCP lain | Daftarkan sebagai server stdio dengan path exe dan env di atas. |
 
-Claude Code (PowerShell):
+Claude Code:
 
+**PowerShell** (tanda `--` wajib dikutip)
 ```powershell
 claude mcp add crystal-b1 --scope user -e CRMCP_HOME=C:\CrystalMcp -e CRMCP_DEFAULT_TEMPLATE=Template_Logo.rpt '--' C:\Tools\CrystalB1Mcp\CrystalB1Mcp.exe
 ```
 
+**CMD** (tanda `--` tanpa kutip)
+```bat
+claude mcp add crystal-b1 --scope user -e CRMCP_HOME=C:\CrystalMcp -e CRMCP_DEFAULT_TEMPLATE=Template_Logo.rpt -- C:\Tools\CrystalB1Mcp\CrystalB1Mcp.exe
+```
+
 - Tulis nama server tepat setelah `mcp add`.
-- Di PowerShell, tanda `--` wajib dikutip (`'--'`). Tanpa kutip, PowerShell membuangnya dan muncul error `missing required argument`.
+- Di PowerShell, `--` tanpa kutip dibuang oleh PowerShell dan muncul error `missing required argument`.
 - Alternatif tanpa perintah: simpan konfigurasi JSON di atas sebagai `.mcp.json` di folder proyek, lalu jalankan `claude` dari folder itu.
 
 ### Langkah 6. Testing
 
 1. Mulai ulang aplikasi agen AI.
 2. Kirim pesan: `Cek server crystal-b1. Template apa saja yang tersedia?`
-3. Jika versi 13.0.x dan daftar template tampil, server siap digunakan. Lanjutkan ke [Cara Penggunaan](#3-cara-penggunaan).
+3. Jika versi 13.0.x dan daftar template tampil, server siap digunakan. Lanjutkan ke [Vibe the Report](#3-vibe-the-report).
 
 ### Opsional: uji dengan data contoh
 
-Data dummy di `examples\data` dapat dipakai untuk mencoba semua tool.
+Data dummy di `examples\data` dapat dipakai untuk mencoba semua tool. Jalankan dari folder repositori.
 
-1. Buat DSN ke folder data contoh (sesuaikan path repositori):
+1. Buat DSN ke folder data contoh. Pilih blok yang bitnya sama dengan build.
 
+   **PowerShell** (32-bit)
    ```powershell
-   # 32-bit
-   Add-OdbcDsn -Name DUMMY_HPP_CSV -DriverName "Microsoft Text Driver (*.txt; *.csv)" -DsnType User -Platform 32-bit `
-     -SetPropertyValue @("DefaultDir=$PWD\examples\data")
-   # 64-bit
-   # Add-OdbcDsn -Name DUMMY_HPP_CSV -DriverName "Microsoft Access Text Driver (*.txt, *.csv)" -DsnType User -Platform 64-bit `
-   #   -SetPropertyValue @("DefaultDir=$PWD\examples\data")
+   Add-OdbcDsn -Name DUMMY_HPP_CSV -DriverName "Microsoft Text Driver (*.txt; *.csv)" -DsnType User -Platform 32-bit -SetPropertyValue @("DefaultDir=$PWD\examples\data")
    ```
 
-   Jika perintah ditolak, buat DSN melalui ODBC Administrator (`C:\Windows\SysWOW64\odbcad32.exe` untuk 32-bit, `C:\Windows\System32\odbcad32.exe` untuk 64-bit).
-2. Jalankan:
+   **PowerShell** (64-bit, butuh [Access Database Engine](https://www.microsoft.com/en-us/download/details.aspx?id=54920) bila driver belum ada)
+   ```powershell
+   Add-OdbcDsn -Name DUMMY_HPP_CSV -DriverName "Microsoft Access Text Driver (*.txt, *.csv)" -DsnType User -Platform 64-bit -SetPropertyValue @("DefaultDir=$PWD\examples\data")
+   ```
 
+   **CMD**: tidak ada perintah setara. Buka ODBC Administrator, lalu tambahkan User DSN `DUMMY_HPP_CSV` yang mengarah ke folder `examples\data`.
+   ```bat
+   C:\Windows\SysWOW64\odbcad32.exe
+   ```
+   Perintah di atas untuk 32-bit. Untuk 64-bit, jalankan `C:\Windows\System32\odbcad32.exe`.
+
+2. Jalankan smoke test:
+
+   **PowerShell**
    ```powershell
    .\smoke-test.ps1
    ```
 
-Semua langkah harus berstatus **OK**. Hasil tersimpan di folder uji `%TEMP%\crmcp_smoke\home\output`, sehingga folder kerja tetap kosong. Contoh fitur lanjutan ada di `Contoh_Lanjutan_v2.pdf`. Jika ada langkah yang gagal, periksa `smoke-test-result.txt`.
+   **CMD**
+   ```bat
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\smoke-test.ps1
+   ```
+
+Semua langkah harus berstatus **OK**. Hasil tersimpan di folder uji `%TEMP%\crmcp_smoke\home\output`, sehingga folder kerja tetap kosong. Contoh fitur lanjutan ada di file `Contoh_Lanjutan_v2.pdf` di folder uji tersebut. Jika ada langkah yang gagal, periksa `smoke-test-result.txt`. Untuk menguji exe di lokasi lain, tambahkan `-Exe <path exe>`.
 
 ## 3. Vibe the Report
 
@@ -192,36 +266,44 @@ Semua langkah harus berstatus **OK**. Hasil tersimpan di folder uji `%TEMP%\crmc
 
 - Setelah membuat atau mengubah report, minta ekspor PDF untuk pemeriksaan.
 - Semua hasil tersimpan di `C:\CrystalMcp\output`.
-- File yang ditimpa dicadangkan otomatis (`.bak`).
+- Cadangan `.bak` hanya dibuat saat `modify_report` menimpa file sumbernya sendiri. `create_report` dengan `overwrite` dan `export_report` menimpa file lama tanpa cadangan.
+- File output yang sudah ada tidak ditimpa kecuali diminta (`overwrite`).
 
 ## 4. Troubleshoot
 
 | Masalah | Solusi |
 |---|---|
-| `build.ps1` tidak dapat dijalankan | Jalankan `Set-ExecutionPolicy -Scope Process Bypass` terlebih dahulu. |
-| Build gagal: assembly `CrystalDecisions.*` tidak ditemukan | Runtime belum terpasang atau `-CrystalDir` salah. Ulangi Langkah 2 dan 3. |
+| `build.ps1` tidak dapat dijalankan | Di PowerShell, jalankan `Set-ExecutionPolicy -Scope Process Bypass` terlebih dahulu. Di CMD, pakai `powershell -ExecutionPolicy Bypass -File .\build.ps1`. |
+| Build gagal: assembly `CrystalDecisions.*` tidak ditemukan | Runtime belum terpasang (ulangi Langkah 2), atau DLL ada di folder lain: tambahkan `-CrystalDir <folder berisi DLL>`. |
 | crystal-b1 tidak muncul | Periksa path exe dan konfigurasi, lalu mulai ulang aplikasi agen AI. |
 | Muncul "Logon failed" | Bit DSN atau driver berbeda. Samakan 32/64-bit dengan hasil build. |
 | Muncul "Template tidak ditemukan" | Pastikan file ada di `C:\CrystalMcp\templates` dan namanya benar. |
+| Muncul "Tabel '...' tidak ada di DSN" | Jalankan `describe_dsn` tanpa `table` untuk melihat nama tabel yang benar. |
+| Muncul "File output sudah ada" | Minta agen menimpa file (`overwrite`), atau simpan dengan nama lain. |
 | Muncul "Section ... tidak ditemukan" | Buat section tersebut di template, atau minta agen AI menambahkannya. |
 | Muncul "Path di luar folder yang diizinkan" | Pindahkan file ke `C:\CrystalMcp`, atau tambahkan foldernya di `CRMCP_ALLOWED_DIRS`. |
 | Muncul "file TIDAK disimpan" | Ada operasi yang gagal. Minta agen AI membaca pesan error lalu memperbaikinya. |
 | Chart ditolak | Field `by` harus group terluar untuk chart di Report Header/Footer. Untuk group lain, letakkan chart di Group Header/Footer. |
 | Tulisan terpotong di PDF | Minta agen AI memendekkan judul kolom atau melebarkan kolom. |
 | Error `crdb_adoplus` atau assembly Crystal saat berjalan | Runtime Crystal dengan bit yang sama belum terpasang. |
+| Exe terkunci saat build ulang | Tutup aplikasi agen AI dulu, karena agen menjalankan exe di latar belakang. |
 | Masalah belum teratasi | Kirim pesan error lengkap ke tim pengelola. |
 
 ## 5. Security
 
 - Jangan menulis password database di chat. Gunakan DSN dengan kredensial tersimpan atau Windows Authentication.
+- Password di argumen operasi ditampilkan sebagai `***` di log hasil tool, tetapi tetap tersimpan di riwayat chat bila Anda menuliskannya.
 - Gunakan data dummy saat menyusun layout.
 - Server hanya dapat membaca dan menulis di `CRMCP_HOME`, folder templates/output, dan `CRMCP_ALLOWED_DIRS`.
+- `describe_dsn` hanya menjalankan query pada tabel yang terdaftar di katalog database, sehingga nama tabel tidak bisa disisipi perintah SQL.
 
 ---
 
 ## Reference
 
-### .env (opsional)
+### Environment variable (opsional)
+
+Diisi di bagian `env` konfigurasi MCP (Langkah 5).
 
 | Variabel | Default | Fungsi |
 |---|---|---|
@@ -234,19 +316,32 @@ Semua langkah harus berstatus **OK**. Hasil tersimpan di folder uji `%TEMP%\crmc
 
 ### Testing tanpa agen AI
 
-```powershell
-C:\Tools\CrystalB1Mcp\CrystalB1Mcp.exe --info                       # konfigurasi dan runtime
-C:\Tools\CrystalB1Mcp\CrystalB1Mcp.exe --call <tool> <args.json>    # menjalankan satu tool
+Perintah sama untuk **PowerShell** dan **CMD**:
+
+```bat
+C:\Tools\CrystalB1Mcp\CrystalB1Mcp.exe --info
+C:\Tools\CrystalB1Mcp\CrystalB1Mcp.exe --call list_reports
 ```
+
+- `--info`: menampilkan konfigurasi dan runtime.
+- `--call <tool> [args.json]`: menjalankan satu tool, dengan argumen opsional dari file JSON. Contoh file argumen ada di folder `examples`, misalnya `--call inspect_report examples\basic_inspect.json`.
+- Exit code: `0` sukses, `1` tool gagal, `2` tool atau argumen tidak dikenal.
 
 ### Update
 
+**PowerShell**
 ```powershell
 git pull
-.\build.ps1 -Platform x86 -CrystalDir C:\Tools\CrystalRefs   # sesuaikan bit
+.\build.ps1 -Platform x86
 ```
 
-Tutup aplikasi agen AI sebelum build ulang agar file exe tidak terkunci.
+**CMD**
+```bat
+git pull
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Platform x86
+```
+
+Sesuaikan `-Platform` dengan bit Anda. Tutup aplikasi agen AI sebelum build ulang agar file exe tidak terkunci.
 
 ### Scope
 
@@ -255,15 +350,41 @@ Tutup aplikasi agen AI sebelum build ulang agar file exe tidak terkunci.
 - Chart hanya berbasis group.
 - Subreport diambil dari file `.rpt` yang sudah ada.
 - Pola tanggal belum mendukung nama hari (`ddd`, `dddd`). Gunakan formula untuk kebutuhan tersebut.
+- Ukuran kertas yang didukung: A4, Letter, Legal, Folio.
+
+### Pengembangan berikutnya
+
+Ide yang bisa dikembangkan:
+
+1. **Test lebih luas**: test khusus `LayoutCompiler`, lalu CI GitHub Actions di runner Windows untuk CoreTests.
+2. **Log audit**: catat setiap operasi (waktu, tool, file) ke `CRMCP_HOME\logs`.
+3. **Fitur MCP lain**: SPEC_REFERENCE sebagai `resources`, contoh perintah sebagai `prompts`, notifikasi progress untuk export yang lama, dan dukungan versi protokol MCP terbaru.
+4. **Koneksi subreport**: `set_datasource_dsn` ikut mengganti koneksi subreport.
+5. **Format lanjutan**: group descending, serta nama hari (`ddd`/`dddd`) lewat formula yang dibuat otomatis.
+6. **Format angka per proyek**: env `CRMCP_NUMBER_CULTURE`, karena simbol desimal default sekarang mengikuti Regional Settings Windows di mesin server.
+7. **`diff_report`**: membandingkan dua `.rpt` sebelum menimpa.
+8. **Distribusi**: rilis zip di GitHub Releases, dan deteksi bit otomatis di `build.ps1`.
 
 ### Repository Structure
 
 ```
-src/CrystalB1Mcp/   kode server (Core, Odbc, Crystal), Docs/tools.json, Docs/SPEC_REFERENCE.md
+src/CrystalB1Mcp/   kode server
+  Program.cs          entry point: mode server, --info, --call
+  Core/               logika murni, bisa diuji tanpa Crystal
+    McpServer.cs        protokol MCP (JSON-RPC lewat stdio)
+    ToolHandlers.cs     implementasi tiap tool + path guard
+    SpecTranslator.cs   spec create_report -> daftar operasi + validasi
+    LayoutCompiler.cs   spec.layout -> posisi objek otomatis
+    DatePattern.cs      pola tanggal .NET -> format Crystal
+    ServerConfig.cs     environment variable + folder yang diizinkan
+    Json.cs             parser/serializer JSON tanpa dependency
+  Crystal/            akses runtime Crystal (engine API + RAS)
+  Odbc/               daftar DSN dan isi database lewat ODBC
+  Docs/               tools.json (daftar tool) dan SPEC_REFERENCE.md
 tests/              CoreTests (tanpa runtime Crystal)
 examples/           contoh spec dan data dummy (examples/data)
 build.ps1           build dan instalasi
-smoke-test.ps1      uji semua tool
+smoke-test.ps1      uji semua tool dengan runtime Crystal
 mcp.example.json    contoh konfigurasi agen AI
 Panduan_Crystal_B1_MCP.docx   panduan singkat pengguna
 Dokumentasi_Teknis_Crystal_B1_MCP.docx   arsitektur, struktur kode, dan tech stack untuk pengembang

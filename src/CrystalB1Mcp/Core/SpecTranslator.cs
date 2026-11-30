@@ -10,11 +10,12 @@ using System.Linq;
 
 namespace CrystalB1Mcp.Core
 {
+    /// <summary>Satu operasi modify/create, mis. {op:"add_group", field:"T.CardName"}.</summary>
     public class ReportOp
     {
-        public int Index;
-        public string Op;
-        public Dictionary<string, object> Args;
+        public int Index;                          // urutan operasi (diisi Validate), dipakai di pesan error/log
+        public string Op;                          // nama operasi, mis. "add_object"
+        public Dictionary<string, object> Args;    // argumen operasi (semua key selain "op")
 
         public ReportOp(string op, Dictionary<string, object> args)
         {
@@ -22,9 +23,19 @@ namespace CrystalB1Mcp.Core
             Args = args ?? J.Obj();
         }
 
+        /// <summary>Salinan Args untuk log/hasil tool: nilai key yang mengandung "password" disamarkan.</summary>
+        public Dictionary<string, object> SafeArgs()
+        {
+            var d = new Dictionary<string, object>(Args);
+            foreach (var k in d.Keys.ToList())
+                if (k.IndexOf("password", StringComparison.OrdinalIgnoreCase) >= 0 && d[k] != null) d[k] = "***";
+            return d;
+        }
+
         public override string ToString() { return "#" + Index + " " + Op; }
     }
 
+    /// <summary>Penerjemah spec ke operasi + validator. Logika murni, bisa diuji tanpa Crystal.</summary>
     public static class SpecTranslator
     {
         /// <summary>Operasi yang dikenal + argumen wajibnya.</summary>
@@ -54,14 +65,81 @@ namespace CrystalB1Mcp.Core
             { "add_subreport",        new[] { "section", "name", "path" } },
         };
 
-        static readonly string[] ParamTypes = { "string", "number", "currency", "date", "datetime", "boolean" };
-        static readonly string[] ObjectTypes = { "field", "text", "line", "box" };
-        public static readonly string[] ChartTypes = { "bar", "line", "area", "pie", "doughnut" };
-        public static readonly string[] SummaryOps = { "sum", "count", "avg", "max", "min", "distinctcount" };
-        public static readonly string[] NegativeFormats = { "minus", "trailing", "bracket", "none" };
-        public static readonly string[] ConditionKeys = { "suppress", "color", "bold", "italic", "background", "align", "displayString" };
-        public static readonly string[] SectionConditionKeys = { "suppress", "newPageBefore", "newPageAfter", "keepTogether", "background" };
+        // ---------------------------------------------------------------- kosakata spec
+        // Peta "nilai di spec -> nama member enum RAS". Satu sumber untuk validasi (di sini)
+        // dan eksekusi (RasBuilder), jadi nilai yang lolos validasi pasti bisa dijalankan.
+        static readonly StringComparer Ci = StringComparer.OrdinalIgnoreCase;   // Ci = case-insensitive
 
+        /// <summary>Tipe parameter/formula -> CrFieldValueTypeEnum.</summary>
+        public static readonly Dictionary<string, string> ValueTypes = new Dictionary<string, string>(Ci)
+        {
+            { "string", "crFieldValueTypeStringField" }, { "number", "crFieldValueTypeNumberField" },
+            { "currency", "crFieldValueTypeCurrencyField" }, { "date", "crFieldValueTypeDateField" },
+            { "datetime", "crFieldValueTypeDateTimeField" }, { "boolean", "crFieldValueTypeBooleanField" },
+        };
+
+        /// <summary>Jenis chart -> CrChartStyleTypeEnum.</summary>
+        public static readonly Dictionary<string, string> ChartTypes = new Dictionary<string, string>(Ci)
+        {
+            { "bar", "crChartStyleTypeBar" }, { "line", "crChartStyleTypeLine" }, { "area", "crChartStyleTypeArea" },
+            { "pie", "crChartStyleTypePie" }, { "doughnut", "crChartStyleTypeDoughnut" },
+        };
+
+        /// <summary>Operasi summary chart -> CrSummaryOperationEnum.</summary>
+        public static readonly Dictionary<string, string> SummaryOps = new Dictionary<string, string>(Ci)
+        {
+            { "sum", "crSummaryOperationSum" }, { "count", "crSummaryOperationCount" }, { "avg", "crSummaryOperationAverage" },
+            { "max", "crSummaryOperationMaximum" }, { "min", "crSummaryOperationMinimum" }, { "distinctcount", "crSummaryOperationDistinctCount" },
+        };
+
+        /// <summary>Tampilan angka negatif -> CrNegativeTypeEnum.</summary>
+        public static readonly Dictionary<string, string> NegativeFormats = new Dictionary<string, string>(Ci)
+        {
+            { "minus", "crNegativeTypeLeadingMinus" }, { "trailing", "crNegativeTypeTrailingMinus" },
+            { "bracket", "crNegativeTypeBracketed" }, { "none", "crNegativeTypeNotNegative" },
+        };
+
+        /// <summary>Kondisi objek yang dipasang di ObjectFormat -> CrObjectFormatConditionFormulaTypeEnum.</summary>
+        public static readonly Dictionary<string, string> ObjectConditions = new Dictionary<string, string>(Ci)
+        {
+            { "suppress", "crObjectFormatConditionFormulaTypeEnableSuppress" },
+            { "align", "crObjectFormatConditionFormulaTypeHorizontalAlignment" },
+            { "displayString", "crObjectFormatConditionFormulaTypeDisplayString" },
+        };
+
+        /// <summary>Semua key 'conditional' objek: ObjectConditions + font (color/bold/italic) + border (background).</summary>
+        public static readonly string[] ConditionKeys = ObjectConditions.Keys.Concat(new[] { "color", "bold", "italic", "background" }).ToArray();
+
+        /// <summary>Kondisi section -> CrSectionAreaFormatConditionFormulaTypeEnum.</summary>
+        public static readonly Dictionary<string, string> SectionConditions = new Dictionary<string, string>(Ci)
+        {
+            { "suppress", "crSectionAreaConditionFormulaTypeEnableSuppress" },
+            { "newPageBefore", "crSectionAreaConditionFormulaTypeEnableNewPageBefore" },
+            { "newPageAfter", "crSectionAreaConditionFormulaTypeEnableNewPageAfter" },
+            { "keepTogether", "crSectionAreaConditionFormulaTypeEnableKeepTogether" },
+            { "background", "crSectionAreaConditionFormulaTypeBackgroundColor" },
+        };
+
+        /// <summary>Key format angka pada objek field (add_object / format_object / kolom layout).</summary>
+        public static readonly string[] NumericKeys =
+        {
+            "decimals", "thousands", "decimalSymbol", "thousandSymbol", "suppressIfZero", "zeroAs", "negative", "currencySymbol", "currencyPosition"
+        };
+
+        /// <summary>Ukuran kertas dalam twips {sisi pendek, sisi panjang}.</summary>
+        public static readonly Dictionary<string, int[]> PaperSizes = new Dictionary<string, int[]>(Ci)
+        {
+            { "A4", new[] { 11906, 16838 } }, { "LETTER", new[] { 12240, 15840 } },
+            { "LEGAL", new[] { 12240, 20160 } }, { "FOLIO", new[] { 12240, 18720 } },
+        };
+
+        static readonly string[] Orientations = { "portrait", "landscape" };
+        static readonly string[] ObjectTypes = { "field", "text", "line", "box" };
+
+        /// <summary>
+        /// Cek nama operasi, argumen wajib, dan nilai enum. Juga mengisi op.Index.
+        /// Mengembalikan daftar pesan error (kosong = valid).
+        /// </summary>
         public static List<string> Validate(List<ReportOp> ops)
         {
             var errors = new List<string>();
@@ -69,7 +147,7 @@ namespace CrystalB1Mcp.Core
             {
                 var op = ops[i];
                 op.Index = i;
-                string[] req;
+                string[] req;   // req = argumen wajib operasi ini
                 if (!Ops.TryGetValue(op.Op ?? "", out req))
                 {
                     errors.Add(op + ": operasi tidak dikenal. Pilihan: " + string.Join(", ", Ops.Keys));
@@ -78,8 +156,7 @@ namespace CrystalB1Mcp.Core
                 foreach (var k in req)
                     if (!op.Args.Has(k)) errors.Add(op + ": argumen '" + k + "' wajib diisi.");
 
-                if (Eq(op.Op, "add_parameter") && op.Args.Has("type") && !ParamTypes.Contains(op.Args.Str("type").ToLowerInvariant()))
-                    errors.Add(op + ": type parameter harus salah satu dari " + string.Join("/", ParamTypes));
+                if (Eq(op.Op, "add_parameter")) CheckValue(op, op.Args, "type", ValueTypes.Keys, errors);
 
                 if (Eq(op.Op, "add_sort") && op.Args.Has("direction"))
                 {
@@ -101,20 +178,24 @@ namespace CrystalB1Mcp.Core
                 if (Eq(op.Op, "format_object")) ValidateFormat(op, op.Args, errors);
                 if (Eq(op.Op, "add_chart"))
                 {
-                    var ct = (op.Args.Str("type") ?? "bar").ToLowerInvariant();
-                    if (!ChartTypes.Contains(ct)) errors.Add(op + ": type chart harus salah satu dari " + string.Join("/", ChartTypes));
-                    var so = (op.Args.Str("summary") ?? "sum").ToLowerInvariant();
-                    if (!SummaryOps.Contains(so)) errors.Add(op + ": summary harus salah satu dari " + string.Join("/", SummaryOps));
+                    CheckValue(op, op.Args, "type", ChartTypes.Keys, errors);
+                    CheckValue(op, op.Args, "summary", SummaryOps.Keys, errors);
                 }
-                if (Eq(op.Op, "set_section")) CheckKeys(op, op.Args.ObjOf("conditional"), SectionConditionKeys, "conditional", errors);
+                if (Eq(op.Op, "set_section")) CheckKeys(op, op.Args.ObjOf("conditional"), SectionConditions.Keys, "conditional", errors);
+                if (Eq(op.Op, "set_page"))
+                {
+                    // Tanpa cek ini, kertas tak dikenal diam-diam menjadi A4 dan lebar layout salah hitung.
+                    CheckValue(op, op.Args, "paper", PaperSizes.Keys, errors);
+                    CheckValue(op, op.Args, "orientation", Orientations, errors);
+                }
             }
             return errors;
         }
 
+        /// <summary>Validasi key format objek: negative, dateFormat, conditional.</summary>
         static void ValidateFormat(ReportOp op, Dictionary<string, object> o, List<string> errors)
         {
-            if (o.Has("negative") && !NegativeFormats.Contains(o.Str("negative").ToLowerInvariant()))
-                errors.Add(op + ": negative harus salah satu dari " + string.Join("/", NegativeFormats));
+            CheckValue(op, o, "negative", NegativeFormats.Keys, errors);
             if (o.Has("dateFormat"))
             {
                 try { DatePattern.Parse(o.Str("dateFormat")); }
@@ -123,13 +204,26 @@ namespace CrystalB1Mcp.Core
             CheckKeys(op, o.ObjOf("conditional"), ConditionKeys, "conditional", errors);
         }
 
-        static void CheckKeys(ReportOp op, Dictionary<string, object> d, string[] allowed, string what, List<string> errors)
+        /// <summary>Bila d[key] diisi, nilainya harus salah satu dari allowed (tanpa beda huruf besar/kecil).</summary>
+        static void CheckValue(ReportOp op, Dictionary<string, object> d, string key, IEnumerable<string> allowed, List<string> errors)
+        {
+            if (!d.Has(key)) return;
+            if (!allowed.Contains(d.Str(key), Ci))
+                errors.Add(op + ": " + key + " harus salah satu dari " + string.Join("/", allowed));
+        }
+
+        /// <summary>
+        /// Semua key di objek d harus ada di allowed (mis. key 'conditional').
+        /// Peka huruf besar/kecil karena RasBuilder membaca key JSON apa adanya ("Color" tidak sama dengan "color").
+        /// </summary>
+        static void CheckKeys(ReportOp op, Dictionary<string, object> d, IEnumerable<string> allowed, string what, List<string> errors)
         {
             if (d == null) return;
             foreach (var k in d.Keys)
                 if (!allowed.Contains(k)) errors.Add(op + ": " + what + "." + k + " tidak dikenal. Pilihan: " + string.Join(", ", allowed));
         }
 
+        /// <summary>Bandingkan dua string tanpa beda huruf besar/kecil.</summary>
         static bool Eq(string a, string b) { return string.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
 
         /// <summary>Parse argumen 'operations' dari modify_report.</summary>
@@ -140,7 +234,7 @@ namespace CrystalB1Mcp.Core
             foreach (var item in list)
             {
                 var d = item as Dictionary<string, object>;
-                if (d == null) { ops.Add(new ReportOp("<invalid>", null)); continue; }
+                if (d == null) { ops.Add(new ReportOp("<invalid>", null)); continue; }   // ditolak oleh Validate
                 var args = new Dictionary<string, object>(d);
                 var name = args.Str("op");
                 args.Remove("op");
@@ -153,6 +247,7 @@ namespace CrystalB1Mcp.Core
         /// Terjemahkan spec create_report ke daftar operasi dengan urutan aman:
         /// datasource -> tabel/command -> link -> parameter -> group (field DB) ->
         /// formula -> group (field formula) -> sort -> record selection -> page/title -> section -> objek.
+        /// defaultDsn = CRMCP_DEFAULT_DSN; layoutCtx = info template untuk spec.layout.
         /// </summary>
         public static List<ReportOp> FromCreateSpec(Dictionary<string, object> spec, string defaultDsn, LayoutContext layoutCtx = null)
         {
@@ -161,7 +256,7 @@ namespace CrystalB1Mcp.Core
             bool newDatasource = spec.Has("datasource") || Items(spec, "tables").Any() || Items(spec, "commands").Any();
             if (newDatasource)
             {
-                var ds = spec.ObjOf("datasource") ?? J.Obj();
+                var ds = spec.ObjOf("datasource") ?? J.Obj();   // ds = spec.datasource
                 var dsn = ds.Str("dsn", defaultDsn);
                 var type = (ds.Str("type", "odbc_dsn") ?? "odbc_dsn").ToLowerInvariant();
                 if (type != "odbc_dsn") throw new ArgumentException("datasource.type yang didukung hanya 'odbc_dsn'. Untuk SQL Server/HANA/B1: buat koneksi lewat Database Expert di template, lalu hapus 'datasource' dari spec.");
@@ -169,7 +264,7 @@ namespace CrystalB1Mcp.Core
                 dsArgs["dsn"] = dsn;
                 if (ds.Has("user")) dsArgs["user"] = ds.Str("user");
                 if (ds.Has("password")) dsArgs["password"] = ds.Str("password");
-                dsArgs["mode"] = "new";
+                dsArgs["mode"] = "new";   // hanya menyiapkan koneksi untuk add_table, bukan mengganti koneksi lama
                 ops.Add(new ReportOp("set_datasource_dsn", dsArgs));
             }
 
@@ -186,6 +281,7 @@ namespace CrystalB1Mcp.Core
                     throw new ArgumentException("Pakai layout.groups atau spec.groups, jangan keduanya.");
                 groups.AddRange(layout.Groups);
             }
+            // Group field DB dulu, lalu formula (formula boleh memakai group), lalu group pada formula.
             foreach (var g in groups.Where(g => !IsFormulaRef(g.Str("field")))) ops.Add(new ReportOp("add_group", g));
             foreach (var f in Items(spec, "formulas")) ops.Add(new ReportOp("add_formula", f));
             foreach (var g in groups.Where(g => IsFormulaRef(g.Str("field")))) ops.Add(new ReportOp("add_group", g));
@@ -199,7 +295,7 @@ namespace CrystalB1Mcp.Core
                 ops.Add(new ReportOp("set_record_selection", a));
             }
             if (spec.Has("page")) ops.Add(new ReportOp("set_page", spec.ObjOf("page")));
-            string title = spec.Str("title", layout != null ? layout.Title : null);
+            string title = spec.Str("title", layout != null ? layout.Title : null);   // spec.title menang atas layout.title
             if (!string.IsNullOrEmpty(title))
             {
                 var a = J.Obj(); a["title"] = title;
@@ -215,10 +311,14 @@ namespace CrystalB1Mcp.Core
             return ops;
         }
 
+        /// <summary>
+        /// sections = {NamaSection: {height, suppress, ..., objects[]}} -> set_section + add_object/add_chart/add_subreport.
+        /// defaultFont diteruskan ke setiap add_object.
+        /// </summary>
         static void AddSections(List<ReportOp> ops, Dictionary<string, object> sections, object defaultFont)
         {
             if (sections == null) return;
-            foreach (var kv in sections)
+            foreach (var kv in sections)   // kv.Key = nama section, kv.Value = isinya
             {
                 var sec = kv.Value as Dictionary<string, object>;
                 if (sec == null) continue;
@@ -241,7 +341,7 @@ namespace CrystalB1Mcp.Core
                     {
                         var x = new Dictionary<string, object>(od);
                         x.Remove("type");
-                        if (t == "chart") x["type"] = od.Str("chartType", "bar");
+                        if (t == "chart") x["type"] = od.Str("chartType", "bar");   // di add_chart, 'type' = jenis chart
                         x.Remove("chartType");
                         x["section"] = kv.Key;
                         ops.Add(new ReportOp(t == "chart" ? "add_chart" : "add_subreport", x));
@@ -256,8 +356,10 @@ namespace CrystalB1Mcp.Core
             }
         }
 
+        /// <summary>True bila referensi field menunjuk formula ("@X" atau "{@X}").</summary>
         internal static bool IsFormulaRef(string f) { return f != null && f.TrimStart('{').StartsWith("@"); }
 
+        /// <summary>Elemen objek dari spec[key] (array); elemen yang bukan objek dilewati.</summary>
         static IEnumerable<Dictionary<string, object>> Items(Dictionary<string, object> spec, string key)
         {
             var arr = spec.Arr(key);

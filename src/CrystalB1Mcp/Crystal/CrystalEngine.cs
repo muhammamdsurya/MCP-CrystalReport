@@ -17,8 +17,10 @@ using CrystalDecisions.Shared;
 
 namespace CrystalB1Mcp.Crystal
 {
+    /// <summary>Backend Crystal asli. Parameter 'rd' di kelas ini = ReportDocument (report yang sedang dibuka).</summary>
     public class CrystalEngine : IReportEngine
     {
+        /// <summary>Versi dan lokasi runtime Crystal, bitness proses, CLR, OS, dan assembly RAS.</summary>
         public Dictionary<string, object> Info()
         {
             var asm = typeof(ReportDocument).Assembly;
@@ -33,6 +35,7 @@ namespace CrystalB1Mcp.Crystal
         }
 
         // ================================================================ Inspect
+        /// <summary>Buka .rpt (salinan sementara, file asli tidak dikunci) lalu ringkas isinya.</summary>
         public Dictionary<string, object> Inspect(string rptPath, bool includeFormulaText, bool includeFields)
         {
             var rd = new ReportDocument();
@@ -44,17 +47,21 @@ namespace CrystalB1Mcp.Crystal
             finally { Close(rd); }
         }
 
+        /// <summary>
+        /// Struktur report: summary, halaman, tabel+field, link, parameter, formula, group, sort,
+        /// record selection, section+objek, subreport. Bagian yang gagal dibaca berisi teks "&lt;n/a: ...&gt;".
+        /// </summary>
         internal static Dictionary<string, object> Describe(ReportDocument rd, string path, bool formulaText, bool fields)
         {
             var r = J.Obj();
             r["path"] = path;
-            var si = J.Obj();
+            var si = J.Obj();   // si = summary info
             si["title"] = rd.SummaryInfo.ReportTitle;
             si["author"] = rd.SummaryInfo.ReportAuthor;
             si["comments"] = rd.SummaryInfo.ReportComments;
             r["summaryInfo"] = si;
 
-            var po = J.Obj();
+            var po = J.Obj();   // po = page/print options
             Safe(po, "paperSize", () => rd.PrintOptions.PaperSize.ToString());
             Safe(po, "orientation", () => rd.PrintOptions.PaperOrientation.ToString());
             Safe(po, "marginsTwips", () =>
@@ -76,7 +83,7 @@ namespace CrystalB1Mcp.Crystal
                 td["location"] = t.Location;
                 Safe(td, "connection", () =>
                 {
-                    var ci = t.LogOnInfo.ConnectionInfo;
+                    var ci = t.LogOnInfo.ConnectionInfo;   // ci = info koneksi tabel (password tidak ditampilkan)
                     var cd = J.Obj();
                     cd["server"] = ci.ServerName; cd["database"] = ci.DatabaseName; cd["user"] = ci.UserID; cd["type"] = ci.Type.ToString();
                     return cd;
@@ -98,9 +105,10 @@ namespace CrystalB1Mcp.Crystal
             }
             r["tables"] = tables;
 
-            var links = new List<object>();
-            Safe(r, "_links", () =>
+            // Link antar tabel. Bila gagal dibaca, pesan error disimpan di "links" (tidak dibuang).
+            Safe(r, "links", () =>
             {
+                var links = new List<object>();
                 foreach (TableLink l in rd.Database.Links)
                 {
                     var ld = J.Obj();
@@ -109,10 +117,8 @@ namespace CrystalB1Mcp.Crystal
                     ld["join"] = l.JoinType.ToString();
                     links.Add(ld);
                 }
-                return null;
+                return links;
             });
-            r.Remove("_links");
-            r["links"] = links;
 
             // ---- data definition
             var prms = new List<object>();
@@ -124,7 +130,7 @@ namespace CrystalB1Mcp.Crystal
                 pd["valueKind"] = p.ParameterValueKind.ToString();
                 pd["prompt"] = p.PromptText;
                 pd["multi"] = p.EnableAllowMultipleValue;
-                pd["reportName"] = p.ReportName;
+                pd["reportName"] = p.ReportName;   // terisi = parameter milik subreport
                 pd["parameterType"] = p.ParameterType.ToString();
                 prms.Add(pd);
             }
@@ -143,7 +149,7 @@ namespace CrystalB1Mcp.Crystal
             r["formulas"] = forms;
 
             var groups = new List<object>();
-            int gi = 0;
+            int gi = 0;   // gi = level group (1 = terluar)
             foreach (Group g in rd.DataDefinition.Groups)
             {
                 gi++;
@@ -170,7 +176,7 @@ namespace CrystalB1Mcp.Crystal
 
             // ---- areas / sections / objects (nama kanonik sama dengan yang dipakai modify_report)
             var secs = new List<object>();
-            foreach (var kv in CanonicalSections(rd))
+            foreach (var kv in CanonicalSections(rd))   // kv.Key = nama kanonik, kv.Value = Section engine
             {
                 var s = kv.Value;
                 var sd = J.Obj();
@@ -185,17 +191,17 @@ namespace CrystalB1Mcp.Crystal
             }
             r["sections"] = secs;
 
-            var subs = new List<object>();
-            Safe(r, "_subs", () =>
+            // Nama subreport. Bila gagal dibaca, pesan error disimpan di "subreports".
+            Safe(r, "subreports", () =>
             {
+                var subs = new List<object>();
                 foreach (ReportDocument sr in rd.Subreports) subs.Add(sr.Name);
-                return null;
+                return subs;
             });
-            r.Remove("_subs");
-            r["subreports"] = subs;
             return r;
         }
 
+        /// <summary>Ringkasan satu objek: nama, jenis, posisi (twips), suppress, sumber data/teks, dan font.</summary>
         static Dictionary<string, object> DescribeObject(ReportObject o)
         {
             var d = J.Obj();
@@ -203,19 +209,19 @@ namespace CrystalB1Mcp.Crystal
             d["kind"] = o.Kind.ToString();
             d["left"] = o.Left; d["top"] = o.Top; d["width"] = o.Width; d["height"] = o.Height;
             Safe(d, "suppress", () => o.ObjectFormat.EnableSuppress);
-            var fo = o as FieldObject;
+            var fo = o as FieldObject;   // fo = objek field (null bila bukan field)
             if (fo != null)
             {
                 Safe(d, "dataSource", () => fo.DataSource.FormulaName);
                 Safe(d, "font", () => fo.Font.Name + " " + fo.Font.SizeInPoints.ToString(CultureInfo.InvariantCulture) + (fo.Font.Bold ? " bold" : ""));
             }
-            var to = o as TextObject;
+            var to = o as TextObject;    // to = objek teks
             if (to != null)
             {
                 Safe(d, "text", () => to.Text);
                 Safe(d, "font", () => to.Font.Name + " " + to.Font.SizeInPoints.ToString(CultureInfo.InvariantCulture) + (to.Font.Bold ? " bold" : ""));
             }
-            var so = o as SubreportObject;
+            var so = o as SubreportObject;   // so = objek subreport
             if (so != null) Safe(d, "subreport", () => so.SubreportName);
             return d;
         }
@@ -229,8 +235,8 @@ namespace CrystalB1Mcp.Crystal
         {
             var result = new List<KeyValuePair<string, Section>>();
             var areas = rd.ReportDefinition.Areas.Cast<Area>().ToList();
-            int gfTotal = areas.Count(a => a.Kind == AreaSectionKind.GroupFooter);
-            int gh = 0, gf = 0;
+            int gfTotal = areas.Count(a => a.Kind == AreaSectionKind.GroupFooter);   // jumlah group footer
+            int gh = 0, gf = 0;   // penghitung group header / group footer yang sudah dilewati
             foreach (var a in areas)
             {
                 string baseName;
@@ -240,12 +246,12 @@ namespace CrystalB1Mcp.Crystal
                     case AreaSectionKind.PageHeader: baseName = "PageHeader"; break;
                     case AreaSectionKind.GroupHeader: baseName = "GroupHeader" + (++gh); break;
                     case AreaSectionKind.Detail: baseName = "Details"; break;
-                    case AreaSectionKind.GroupFooter: baseName = "GroupFooter" + (gfTotal - gf++); break;
+                    case AreaSectionKind.GroupFooter: baseName = "GroupFooter" + (gfTotal - gf++); break;   // footer pertama = group terdalam
                     case AreaSectionKind.PageFooter: baseName = "PageFooter"; break;
                     case AreaSectionKind.ReportFooter: baseName = "ReportFooter"; break;
                     default: baseName = a.Kind.ToString(); break;
                 }
-                int i = 0;
+                int i = 0;   // nomor section di dalam area
                 foreach (Section s in a.Sections)
                 {
                     i++;
@@ -255,6 +261,7 @@ namespace CrystalB1Mcp.Crystal
             return result;
         }
 
+        /// <summary>d[key] = f(); bila f gagal, isi dengan "&lt;n/a: pesan&gt;" agar satu bagian rusak tidak menggagalkan Inspect.</summary>
         static void Safe(Dictionary<string, object> d, string key, Func<object> f)
         {
             try { d[key] = f(); }
@@ -262,12 +269,10 @@ namespace CrystalB1Mcp.Crystal
         }
 
         // ================================================================ Export
-        static readonly Dictionary<string, string> FormatMap = new Dictionary<string, string>
-        {
-            { "pdf", "PortableDocFormat" }, { "text", "Text" }, { "csv", "CharacterSeparatedValues" },
-            { "xls", "Excel" }, { "xlsx", "ExcelWorkbook" }, { "doc", "WordForWindows" }, { "rtf", "RichText" }
-        };
-
+        /// <summary>
+        /// Jalankan report ke database lalu export. Hasil: path, ukuran, jumlah halaman, dan textPreview.
+        /// format sudah divalidasi ToolHandlers; logon opsional {dsn, user, password}.
+        /// </summary>
         public Dictionary<string, object> Export(string rptPath, string format, string outPath,
             Dictionary<string, object> parameters, Dictionary<string, object> logon, int previewChars)
         {
@@ -288,10 +293,10 @@ namespace CrystalB1Mcp.Crystal
                 }
 
                 ExportFormatType fmt;
-                try { fmt = (ExportFormatType)Enum.Parse(typeof(ExportFormatType), FormatMap[format]); }
+                try { fmt = (ExportFormatType)Enum.Parse(typeof(ExportFormatType), ToolHandlers.ExportFormats[format].CrystalType); }
                 catch { throw new NotSupportedException("Format " + format + " tidak tersedia di runtime Crystal ini."); }
 
-                if (File.Exists(outPath)) File.Delete(outPath);
+                if (File.Exists(outPath)) File.Delete(outPath);   // export selalu menimpa file hasil sebelumnya
                 rd.ExportToDisk(fmt, outPath);
                 res["success"] = true;
                 res["output"] = outPath;
@@ -299,18 +304,8 @@ namespace CrystalB1Mcp.Crystal
                 try { res["pages"] = rd.FormatEngine.GetLastPageNumber(new ReportPageRequestContext()); }
                 catch (Exception ex) { warnings.Add("Jumlah halaman tidak terbaca: " + ex.Message); }
 
-                if (previewChars > 0)
-                {
-                    try
-                    {
-                        string txtPath = format == "text" ? outPath : Path.Combine(Path.GetTempPath(), "crmcp_" + Guid.NewGuid().ToString("N") + ".txt");
-                        if (format != "text") rd.ExportToDisk(ExportFormatType.Text, txtPath);
-                        var text = File.ReadAllText(txtPath);
-                        if (format != "text") File.Delete(txtPath);
-                        res["textPreview"] = text.Length > previewChars ? text.Substring(0, previewChars) + "\n...[dipotong]" : text;
-                    }
-                    catch (Exception ex) { warnings.Add("Preview teks gagal: " + McpServer.Unwrap(ex).Message); }
-                }
+                string preview = previewChars > 0 ? TextPreview(rd, format, outPath, previewChars, warnings) : null;
+                if (preview != null) res["textPreview"] = preview;
             }
             catch (Exception ex)
             {
@@ -324,14 +319,40 @@ namespace CrystalB1Mcp.Crystal
             return res;
         }
 
+        /// <summary>
+        /// Teks hasil render (maks maxChars) agar agen bisa memeriksa isi tanpa membuka PDF.
+        /// Format selain text di-export ulang ke file .txt sementara yang selalu dihapus. Null bila gagal.
+        /// </summary>
+        static string TextPreview(ReportDocument rd, string format, string outPath, int maxChars, List<string> warnings)
+        {
+            bool isText = format == "text";
+            string txtPath = isText ? outPath : Path.Combine(Path.GetTempPath(), "crmcp_" + Guid.NewGuid().ToString("N") + ".txt");
+            try
+            {
+                if (!isText) rd.ExportToDisk(ExportFormatType.Text, txtPath);
+                var text = File.ReadAllText(txtPath);
+                return text.Length > maxChars ? text.Substring(0, maxChars) + "\n...[dipotong]" : text;
+            }
+            catch (Exception ex)
+            {
+                warnings.Add("Preview teks gagal: " + McpServer.Unwrap(ex).Message);
+                return null;
+            }
+            finally
+            {
+                if (!isText) try { File.Delete(txtPath); } catch { }   // file sementara tidak boleh tertinggal
+            }
+        }
+
+        /// <summary>Arahkan semua tabel (report utama + subreport) ke DSN lain, dengan user/password opsional.</summary>
         internal static void ApplyLogon(ReportDocument rd, string dsn, string user, string password)
         {
             Action<ReportDocument> apply = doc =>
             {
                 foreach (Table t in doc.Database.Tables)
                 {
-                    var li = t.LogOnInfo;
-                    li.ConnectionInfo.ServerName = dsn;
+                    var li = t.LogOnInfo;   // li = info logon tabel
+                    li.ConnectionInfo.ServerName = dsn;   // untuk ODBC, ServerName = nama DSN
                     if (!string.IsNullOrEmpty(user)) li.ConnectionInfo.UserID = user;
                     if (!string.IsNullOrEmpty(password)) li.ConnectionInfo.Password = password;
                     t.ApplyLogOnInfo(li);
@@ -341,6 +362,7 @@ namespace CrystalB1Mcp.Crystal
             foreach (ReportDocument sr in rd.Subreports) apply(sr);
         }
 
+        /// <summary>Isi parameter report utama dari values. Mengembalikan nama parameter wajib yang belum diisi.</summary>
         static List<string> SetParameters(ReportDocument rd, Dictionary<string, object> values)
         {
             var missing = new List<string>();
@@ -354,7 +376,7 @@ namespace CrystalB1Mcp.Crystal
                     if (!p.HasCurrentValue) missing.Add(p.Name + " (" + p.ParameterValueKind + ")");
                     continue;
                 }
-                var pvs = new ParameterValues();
+                var pvs = new ParameterValues();   // pvs = nilai parameter (bisa lebih dari satu untuk multi-value)
                 var arr = v as List<object>;
                 foreach (var item in arr ?? new List<object> { v })
                 {
@@ -367,10 +389,11 @@ namespace CrystalB1Mcp.Crystal
             return missing;
         }
 
+        /// <summary>Ubah nilai JSON ke tipe .NET yang diminta parameter (decimal, bool, DateTime, string).</summary>
         static object ConvertParam(object v, ParameterValueKind kind)
         {
             if (v == null) return null;
-            var ci = CultureInfo.InvariantCulture;
+            var ci = CultureInfo.InvariantCulture;   // tanggal "yyyy-MM-dd", desimal pakai titik
             switch (kind)
             {
                 case ParameterValueKind.NumberParameter:
@@ -387,6 +410,7 @@ namespace CrystalB1Mcp.Crystal
             }
         }
 
+        /// <summary>Tutup dan bebaskan ReportDocument; error saat menutup diabaikan.</summary>
         internal static void Close(ReportDocument rd)
         {
             try { rd.Close(); } catch { }
@@ -394,6 +418,7 @@ namespace CrystalB1Mcp.Crystal
         }
 
         // ================================================================ Apply
+        /// <summary>Jalankan operasi create/modify lewat RasBuilder.</summary>
         public Dictionary<string, object> Apply(string basePath, string outPath, List<ReportOp> ops, bool continueOnError)
         {
             return new RasBuilder().Apply(basePath, outPath, ops, continueOnError);

@@ -12,10 +12,11 @@ using CrystalB1Mcp.Core;
 
 namespace CrystalB1Mcp.Tests
 {
+    /// <summary>Pengganti CrystalEngine: mencatat operasi yang diterima dan menulis file palsu.</summary>
     class FakeEngine : IReportEngine
     {
-        public List<ReportOp> LastOps;
-        public string LastBase, LastOut;
+        public List<ReportOp> LastOps;          // operasi terakhir yang dikirim ke Apply
+        public string LastBase, LastOut;        // path template/source dan output terakhir
         public Dictionary<string, object> Info() { var d = J.Obj(); d["fake"] = true; return d; }
         public Dictionary<string, object> Inspect(string p, bool a, bool b) { var d = J.Obj(); d["path"] = p; return d; }
         public Dictionary<string, object> Export(string p, string f, string o, Dictionary<string, object> pr, Dictionary<string, object> l, int n)
@@ -28,26 +29,30 @@ namespace CrystalB1Mcp.Tests
         }
     }
 
+    /// <summary>Pengganti OdbcCatalog: tanpa DSN.</summary>
     class FakeOdbc : IOdbcCatalog
     {
         public List<object> ListDsn() { return new List<object>(); }
         public Dictionary<string, object> Describe(string a, string b, string c, string d, int e) { return J.Obj(); }
     }
 
+    /// <summary>Runner test sederhana tanpa framework. Exit code 0 = semua lulus.</summary>
     static class Program
     {
-        static int _fail, _pass;
+        static int _fail, _pass;   // jumlah test gagal / lulus
 
+        /// <summary>Catat satu hasil test dan cetak PASS/FAIL.</summary>
         static void Check(bool cond, string name)
         {
             if (cond) { _pass++; Console.WriteLine("  PASS " + name); }
             else { _fail++; Console.WriteLine("  FAIL " + name); }
         }
 
+        /// <summary>args[0] = folder examples (default "examples"). Semua file uji ditulis ke folder temp lalu dihapus.</summary>
         static int Main(string[] args)
         {
             string examples = args.Length > 0 ? args[0] : "examples";
-            string tmp = Path.Combine(Path.GetTempPath(), "crmcp_test_" + Guid.NewGuid().ToString("N"));
+            string tmp = Path.Combine(Path.GetTempPath(), "crmcp_test_" + Guid.NewGuid().ToString("N"));   // CRMCP_HOME sementara
             Directory.CreateDirectory(tmp);
             var env = new Dictionary<string, string> { { "CRMCP_HOME", tmp } };
             var cfg = ServerConfig.FromEnvironment(k => env.ContainsKey(k) ? env[k] : null);
@@ -186,6 +191,66 @@ namespace CrystalB1Mcp.Tests
             var req = J.Obj(); req["jsonrpc"] = "2.0"; req["id"] = 8; req["method"] = "tools/call"; req["params"] = mcall;
             var m1 = (Dictionary<string, object>)Json.Parse(srv.HandleLine(Json.Serialize(req)));
             Check(!m1.ObjOf("result").Bool("isError") && Directory.GetFiles(cfg.OutputDir, "*.bak").Length == 1, "modify overwrite -> backup .bak dibuat");
+
+            Console.WriteLine("[Regresi perbaikan]");
+            // call(tool, args) = kirim tools/call lewat server, kembalikan objek "result"
+            Func<string, Dictionary<string, object>, Dictionary<string, object>> call = (tool, targs) =>
+            {
+                var p = J.Obj(); p["name"] = tool; p["arguments"] = targs;
+                var rq = J.Obj(); rq["jsonrpc"] = "2.0"; rq["id"] = 99; rq["method"] = "tools/call"; rq["params"] = p;
+                return ((Dictionary<string, object>)Json.Parse(srv.HandleLine(Json.Serialize(rq)))).ObjOf("result");
+            };
+            // text(result) = isi teks hasil tool
+            Func<Dictionary<string, object>, string> text = r => ((Dictionary<string, object>)r.Arr("content")[0]).Str("text");
+
+            // Backup berurutan cepat tidak boleh bentrok nama.
+            var m2 = call("modify_report", margs);
+            Check(!m2.Bool("isError") && Directory.GetFiles(cfg.OutputDir, "*.bak").Length == 2, "modify in-place dua kali -> 2 backup tanpa bentrok");
+
+            // Output lain yang sudah ada hanya ditimpa dengan overwrite=true.
+            File.WriteAllText(Path.Combine(cfg.OutputDir, "Lain.rpt"), "x");
+            var margs2 = new Dictionary<string, object>(margs);
+            margs2["output"] = "Lain.rpt";
+            var m3 = call("modify_report", margs2);
+            Check(m3.Bool("isError") && text(m3).Contains("sudah ada"), "modify ke output lain yang sudah ada tanpa overwrite -> ditolak");
+            margs2["overwrite"] = true;
+            Check(!call("modify_report", margs2).Bool("isError"), "modify ke output lain dengan overwrite=true -> jalan");
+
+            // export dengan output "" memakai nama default, bukan error "Path kosong".
+            var eargs = J.Obj(); eargs["path"] = "Contoh_Dasar.rpt"; eargs["output"] = "";
+            var e1 = call("export_report", eargs);
+            Check(!e1.Bool("isError") && text(e1).Contains("Contoh_Dasar.pdf"), "export output kosong -> nama default");
+
+            // set_page: kertas/orientasi tak dikenal ditolak, nilai valid (beda huruf besar/kecil) lolos.
+            var pops = SpecTranslator.FromOperationList((List<object>)Json.Parse(
+                "[{\"op\":\"set_page\",\"paper\":\"A3\",\"orientation\":\"miring\"},{\"op\":\"set_page\",\"paper\":\"letter\",\"orientation\":\"Portrait\"}]"));
+            Check(SpecTranslator.Validate(pops).Count == 2, "set_page: paper/orientation tak dikenal ditolak");
+
+            // Layout: lebar konten dihitung dari ukuran kertas; kertas tak dikenal ditolak.
+            var lspec = (Dictionary<string, object>)Json.Parse(
+                "{\"page\":{\"paper\":\"Letter\",\"orientation\":\"portrait\"},\"layout\":{\"columns\":[{\"field\":\"T.A\"},{\"field\":\"T.B\",\"width\":2}]}}");
+            var det = (List<object>)LayoutCompiler.Compile(lspec, new LayoutContext()).Sections.ObjOf("Details")["objects"];
+            var lastCol = (Dictionary<string, object>)det[det.Count - 1];
+            Check(lastCol.Int("left") + lastCol.Int("width") == 12240 - 2 * 567, "layout Letter portrait -> kolom terakhir pas di lebar konten");
+            lspec.ObjOf("page")["paper"] = "A3";
+            threw = false;
+            try { LayoutCompiler.Compile(lspec, new LayoutContext()); } catch (ArgumentException) { threw = true; }
+            Check(threw, "layout dengan kertas tak dikenal ditolak");
+
+            // Password tidak boleh muncul di log operasi.
+            var dsOp = new ReportOp("set_datasource_dsn", (Dictionary<string, object>)Json.Parse("{\"dsn\":\"X\",\"password\":\"rahasia\"}"));
+            Check(dsOp.SafeArgs().Str("password") == "***" && dsOp.Args.Str("password") == "rahasia", "SafeArgs menyamarkan password tanpa mengubah argumen asli");
+
+            // JSON: batas kedalaman, dan J.Num toleran seperti J.Int.
+            threw = false;
+            try { Json.Parse(new string('[', 300) + new string(']', 300)); } catch (FormatException) { threw = true; }
+            Check(threw && Json.Parse(new string('[', 100) + new string(']', 100)) != null, "JSON terlalu dalam ditolak, kedalaman wajar lolos");
+            Check(((Dictionary<string, object>)Json.Parse("{\"w\":\"abc\"}")).Num("w", 3) == 3, "J.Num teks bukan angka -> default");
+
+            // Daftar format di tools.json harus sama dengan yang didukung server.
+            var exportDef = tools.Cast<Dictionary<string, object>>().First(t => t.Str("name") == "export_report");
+            var fmtEnum = exportDef.ObjOf("inputSchema").ObjOf("properties").ObjOf("format").Arr("enum").Select(x => (string)x).ToList();
+            Check(fmtEnum.OrderBy(x => x).SequenceEqual(ToolHandlers.ExportFormats.Keys.OrderBy(x => x)), "enum format tools.json = ToolHandlers.ExportFormats");
 
             Directory.Delete(tmp, true);
             Console.WriteLine();

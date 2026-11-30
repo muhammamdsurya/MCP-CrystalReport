@@ -62,11 +62,11 @@ Keep table aliases short, without `#` or `.`.
 
 | `layout` key | Default | Notes |
 |---|---|---|
-| `title`, `subtitle` | – | Printed centered at the top of PageHeader. `title` also becomes Summary Info title. |
+| `title`, `subtitle` | - | Printed centered at the top of PageHeader. `title` also becomes Summary Info title. |
 | `font` | spec `defaultFont`, else Arial 8 | `{name, size}`. Row height follows the size. |
 | `width` | page spec → template content width → A4 landscape, 1 cm margins | Content width in twips. |
 | `columns[]` | required, ≥ 1 | `field` (required), `label` (default: field name), `width` (relative weight, default 1), `align` (default: right for numbers, left otherwise), `decimals`, `thousands`, `total`: `sum` \| `count` \| `avg` \| `min` \| `max`. |
-| `groups[]` | – | `field` (required), `label`, `show` (extra fields printed in the group header), `decimals`, `thousands`. |
+| `groups[]` | - | `field` (required), `label`, `show` (extra fields printed in the group header), `decimals`, `thousands`. |
 | `grandTotal` | `true` | Grand total row in ReportFooter for columns with `total`. |
 | `grandTotalLabel` | `Grand Total` | |
 | `printDate` | `true` | PageFooter left: `Dicetak: dd-MMM-yyyy`. |
@@ -198,7 +198,9 @@ Example (zebra rows): `{ "op": "set_section", "section": "Details", "conditional
 - Cross-tabs cannot be defined through the Crystal runtime API. Design the cross-tab in Crystal Designer as its own `.rpt`, then insert it with `add_subreport`.
 
 ## modify_report operations
-Each item is `{ "op": "<name>", ...args }`.
+Tool arguments: `source`, `output?` (empty = overwrite `source`, with a `.bak` copy), `overwrite?` (required to replace an existing `output` other than `source`), `backup?`, `continueOnError?`.
+
+Each item of `operations` is `{ "op": "<name>", ...args }`.
 | op | args |
 |---|---|
 | set_datasource_dsn | dsn, user?, password?; replaces every main-report connection (subreports untouched) |
@@ -212,7 +214,7 @@ Each item is `{ "op": "<name>", ...args }`.
 | set_record_selection | text ("" clears it) |
 | add_group | field |
 | add_sort | field, direction? (asc/desc) |
-| set_page | orientation?, paper? (A4/Letter/Legal/Folio), margins? |
+| set_page | orientation? (portrait/landscape), paper? (A4/Letter/Legal/Folio; other values are rejected), margins? |
 | set_title | title |
 | set_section | section + any key from Section options |
 | add_section | area (e.g. `Details`, `GroupFooter1`), index? (1-based, default end), height?, suppress?, conditional? |
@@ -234,4 +236,6 @@ Each item is `{ "op": "<name>", ...args }`.
 ## Notes
 - To move a report to another database later, use Database → Set Datasource Location in Crystal Designer, or `set_datasource_dsn`; keep column names identical so the layout keeps working.
 - `export_report` `logon` changes server, user and password only (not the database name).
+- Backups: only `modify_report` overwriting its own `source` makes a `.bak`. `create_report` with `overwrite: true` and `export_report` replace the old file without a backup.
+- Passwords in operation arguments are shown as `***` in the operation log.
 - Do not put passwords or real client data in text objects, formulas or chat; use dummy data while designing.

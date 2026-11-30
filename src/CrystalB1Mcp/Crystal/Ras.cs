@@ -15,8 +15,10 @@ using CrystalDecisions.CrystalReports.Engine;
 
 namespace CrystalB1Mcp.Crystal
 {
+    /// <summary>Cari tipe/enum RAS berdasarkan nama, buat objek, set property, dan jalankan strategi cadangan.</summary>
     internal static class Ras
     {
+        // Assembly RAS yang dicari tipenya (versi disamakan dengan engine Crystal yang ter-load).
         static readonly string[] AssemblyNames =
         {
             "CrystalDecisions.ReportAppServer.DataDefModel",
@@ -28,16 +30,17 @@ namespace CrystalB1Mcp.Crystal
             "CrystalDecisions.ReportAppServer.CommonControls",
         };
 
-        static List<Assembly> _asms;
-        static readonly Dictionary<string, Type> _cache = new Dictionary<string, Type>(StringComparer.Ordinal);
+        static List<Assembly> _asms;   // cache assembly RAS yang berhasil dimuat
+        static readonly Dictionary<string, Type> _cache = new Dictionary<string, Type>(StringComparer.Ordinal);   // nama sederhana -> tipe
 
+        /// <summary>Assembly RAS yang tersedia. Dimuat sekali dengan versi & public key token engine Crystal.</summary>
         public static List<Assembly> Assemblies
         {
             get
             {
                 if (_asms != null) return _asms;
                 var list = new List<Assembly>();
-                var eng = typeof(ReportDocument).Assembly.GetName();
+                var eng = typeof(ReportDocument).Assembly.GetName();   // eng = identitas assembly engine (versi, token)
                 foreach (var n in AssemblyNames)
                 {
                     Assembly a = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(x => x.GetName().Name == n);
@@ -51,6 +54,7 @@ namespace CrystalB1Mcp.Crystal
                         }
                         catch
                         {
+                            // Cadangan: versi apa pun yang ada di GAC.
 #pragma warning disable 618
                             try { a = Assembly.LoadWithPartialName(n); } catch { a = null; }
 #pragma warning restore 618
@@ -72,13 +76,14 @@ namespace CrystalB1Mcp.Crystal
             {
                 Type[] types;
                 try { types = a.GetTypes(); }
-                catch (ReflectionTypeLoadException ex) { types = ex.Types.Where(x => x != null).ToArray(); }
+                catch (ReflectionTypeLoadException ex) { types = ex.Types.Where(x => x != null).ToArray(); }   // pakai tipe yang berhasil dimuat
 
                 // Utamakan coclass "XxxClass", lalu tipe bernama persis.
                 t = types.FirstOrDefault(x => x.Name == simpleName + "Class" && x.IsClass && !x.IsAbstract)
                     ?? types.FirstOrDefault(x => x.Name == simpleName);
                 if (t != null) break;
             }
+            // Interface COM: ganti dengan coclass-nya agar bisa di-instansiasi.
             if (t != null && t.IsInterface)
             {
                 var co = t.GetCustomAttributes(typeof(System.Runtime.InteropServices.CoClassAttribute), false)
@@ -92,12 +97,13 @@ namespace CrystalB1Mcp.Crystal
             return t;
         }
 
+        /// <summary>Buat objek RAS baru berdasarkan nama tipe.</summary>
         public static dynamic New(string simpleName)
         {
             return Activator.CreateInstance(FindType(simpleName));
         }
 
-        /// <summary>Ambil nilai enum RAS berdasarkan nama enum + nama member (case-insensitive).</summary>
+        /// <summary>Ambil nilai enum RAS berdasarkan nama enum + nama member (case-insensitive). Kandidat dicoba berurutan.</summary>
         public static object Enum(string enumName, params string[] memberCandidates)
         {
             var t = FindType(enumName);
@@ -118,13 +124,14 @@ namespace CrystalB1Mcp.Crystal
             var p = target.GetType().GetProperty(prop, BindingFlags.Public | BindingFlags.Instance);
             if (p != null && p.CanWrite)
             {
-                p.SetValue(target, Convert(value, p.PropertyType), null);
+                p.SetValue(target, ChangeType(value, p.PropertyType), null);
                 return;
             }
-            target.GetType().InvokeMember(prop, BindingFlags.SetProperty, null, target, new[] { value });
+            target.GetType().InvokeMember(prop, BindingFlags.SetProperty, null, target, new[] { value });   // objek COM murni
         }
 
-        static object Convert(object value, Type to)
+        /// <summary>Ubah value ke tipe property tujuan: enum dari nama/angka, angka/teks lewat ChangeType.</summary>
+        static object ChangeType(object value, Type to)
         {
             if (value == null) return null;
             if (to.IsInstanceOfType(value)) return value;
@@ -133,13 +140,16 @@ namespace CrystalB1Mcp.Crystal
                 if (value is string) return System.Enum.Parse(to, (string)value, true);
                 return System.Enum.ToObject(to, System.Convert.ToInt64(value));
             }
-            var u = Nullable.GetUnderlyingType(to) ?? to;
+            var u = Nullable.GetUnderlyingType(to) ?? to;   // u = tipe dasar (int? -> int)
             if (value is IConvertible && typeof(IConvertible).IsAssignableFrom(u))
                 return System.Convert.ChangeType(value, u, System.Globalization.CultureInfo.InvariantCulture);
             return value;
         }
 
-        /// <summary>Jalankan strategi satu per satu sampai ada yang berhasil; lempar gabungan error bila semua gagal.</summary>
+        /// <summary>
+        /// Jalankan strategi satu per satu sampai ada yang berhasil; lempar gabungan error bila semua gagal.
+        /// Mengembalikan indeks strategi yang berhasil (0 = cara pertama).
+        /// </summary>
         public static int Try(string label, params Action[] strategies)
         {
             var errs = new List<string>();
@@ -158,20 +168,18 @@ namespace CrystalB1Mcp.Crystal
             catch (Exception ex) { warnings.Add(ex.Message); }
         }
 
+        /// <summary>Jumlah elemen koleksi RAS (null = 0).</summary>
         public static int Count(dynamic coll)
         {
             if (coll == null) return 0;
             return (int)coll.Count;
         }
 
-        public static IEnumerable<dynamic> Items(dynamic coll)
-        {
-            int n = Count(coll);
-            for (int i = 0; i < n; i++) yield return coll[i];
-        }
-
-        /// <summary>Versi bertipe statis dari Items: panggil dengan (object)koleksi agar LINQ bisa dipakai.</summary>
-        public static List<dynamic> List(object coll)
+        /// <summary>
+        /// Salin isi koleksi RAS ke List lewat indexer. Panggil dengan (object)koleksi agar hasilnya
+        /// bertipe statis dan LINQ bisa dipakai. List juga aman bila koleksi asli berubah saat di-loop.
+        /// </summary>
+        public static List<dynamic> Items(object coll)
         {
             var l = new List<dynamic>();
             if (coll == null) return l;
@@ -188,8 +196,8 @@ namespace CrystalB1Mcp.Crystal
             var h = hex.Trim().TrimStart('#');
             if (h.Length != 6) throw new FormatException("Warna harus #RRGGBB: " + hex);
             uint rgb = System.Convert.ToUInt32(h, 16);
-            uint r = (rgb >> 16) & 0xFF, g = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
-            return (b << 16) | (g << 8) | r;
+            uint r = (rgb >> 16) & 0xFF, g = (rgb >> 8) & 0xFF, b = rgb & 0xFF;   // pecah komponen merah, hijau, biru
+            return (b << 16) | (g << 8) | r;                                       // susun ulang jadi urutan BGR
         }
     }
 }
