@@ -1,7 +1,7 @@
 {
   "spec": {
     "output": "Contoh_Dasar.rpt",
-    "template": "Template_Logo.rpt",
+    "template": "Template_Contoh.rpt",
     "overwrite": true,
     "title": "Pembuktian HPP Delivery - Waterfall (Mockup)",
     "datasource": {

@@ -1,7 +1,7 @@
 {
   "spec": {
     "output": "Contoh_Subreport.rpt",
-    "template": "Template_Logo.rpt",
+    "template": "Template_Contoh.rpt",
     "overwrite": true,
     "title": "Rekonsiliasi HPP per item (subreport)",
     "datasource": { "type": "odbc_dsn", "dsn": "DUMMY_HPP_CSV" },

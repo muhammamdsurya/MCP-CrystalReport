@@ -89,11 +89,13 @@ Hasil :
 
 ### Langkah 4. Siapkan template
 
-Simpan template di `C:\CrystalMcp\templates`. Gunakan nama file tanpa spasi.
+Simpan template di `C:\CrystalMcp\templates`. Gunakan nama file tanpa spasi. Setiap pengguna membuat template dengan logo dan nama perusahaannya sendiri.
+
+Repositori hanya menyertakan `examples\templates\Template_Contoh.rpt`. Template ini netral, tanpa logo, berukuran A4 landscape, dengan Page Header a dan b. Template ini dipakai smoke test dan dapat menjadi titik awal.
 
 **Template kop: `Template_Logo.rpt`** (template default):
 
-1. Di Crystal Designer, pilih **File > New > Blank Report**, lalu **Cancel** pada Database Expert.
+1. Di Crystal Designer, pilih **File > New > Blank Report**, lalu **Cancel** pada Database Expert. Alternatif: salin `Template_Contoh.rpt` ke folder templates dengan nama `Template_Logo.rpt`, lalu buka di Designer.
 2. Atur kertas, orientasi, dan margin melalui **File > Page Setup**.
 3. Letakkan logo dan judul di **Page Header** (**Insert > Picture**).
 4. Klik kanan Page Header, pilih **Insert Section Below**. Biarkan Page Header b kosong untuk isi report.
@@ -130,11 +132,15 @@ Gunakan konfigurasi berikut (sama dengan `mcp.example.json`). Sesuaikan nama tem
 | VS Code (GitHub Copilot) | `.vscode\mcp.json` di folder proyek. Ganti `"mcpServers"` menjadi `"servers"`. |
 | Aplikasi MCP lain | Daftarkan sebagai server stdio dengan path exe dan env di atas. |
 
-Claude Code:
+Claude Code (PowerShell):
 
 ```powershell
-claude mcp add --scope user --env CRMCP_HOME=C:\CrystalMcp --env CRMCP_DEFAULT_TEMPLATE=Template_Logo.rpt crystal-b1 -- C:\Tools\CrystalB1Mcp\CrystalB1Mcp.exe
+claude mcp add crystal-b1 --scope user -e CRMCP_HOME=C:\CrystalMcp -e CRMCP_DEFAULT_TEMPLATE=Template_Logo.rpt '--' C:\Tools\CrystalB1Mcp\CrystalB1Mcp.exe
 ```
+
+- Tulis nama server tepat setelah `mcp add`.
+- Di PowerShell, tanda `--` wajib dikutip (`'--'`). Tanpa kutip, PowerShell membuangnya dan muncul error `missing required argument`.
+- Alternatif tanpa perintah: simpan konfigurasi JSON di atas sebagai `.mcp.json` di folder proyek, lalu jalankan `claude` dari folder itu.
 
 ### Langkah 6. Testing
 
@@ -158,14 +164,13 @@ Data dummy di `examples\data` dapat dipakai untuk mencoba semua tool.
    ```
 
    Jika perintah ditolak, buat DSN melalui ODBC Administrator (`C:\Windows\SysWOW64\odbcad32.exe` untuk 32-bit, `C:\Windows\System32\odbcad32.exe` untuk 64-bit).
-2. Pastikan `Template_Logo.rpt` (Page Header a dan b) tersedia.
-3. Jalankan:
+2. Jalankan:
 
    ```powershell
    .\smoke-test.ps1
    ```
 
-Semua langkah harus berstatus **OK**. Hasil tersimpan di `C:\CrystalMcp\output`. Contoh fitur lanjutan ada di `Contoh_Lanjutan_v2.pdf`. Jika ada langkah yang gagal, periksa `smoke-test-result.txt`.
+Semua langkah harus berstatus **OK**. Hasil tersimpan di folder uji `%TEMP%\crmcp_smoke\home\output`, sehingga folder kerja tetap kosong. Contoh fitur lanjutan ada di `Contoh_Lanjutan_v2.pdf`. Jika ada langkah yang gagal, periksa `smoke-test-result.txt`.
 
 ## 3. Vibe the Report
 

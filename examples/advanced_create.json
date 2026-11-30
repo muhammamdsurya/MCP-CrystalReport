@@ -1,7 +1,7 @@
 {
   "spec": {
     "output": "Contoh_Lanjutan.rpt",
-    "template": "Template_Logo.rpt",
+    "template": "Template_Contoh.rpt",
     "overwrite": true,
     "title": "Contoh fitur: section baru, format, kondisi, subreport, chart",
     "datasource": { "type": "odbc_dsn", "dsn": "DUMMY_HPP_CSV" },

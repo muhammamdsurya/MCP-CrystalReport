@@ -1,6 +1,7 @@
 {
   "spec": {
     "output": "..\\templates\\Contoh_Data.rpt",
+    "template": "Template_Contoh.rpt",
     "overwrite": true,
     "title": "HPP Waterfall - datasource saja (setara hasil Database Expert)",
     "datasource": { "type": "odbc_dsn", "dsn": "DUMMY_HPP_CSV" },
