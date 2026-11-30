@@ -1,0 +1,52 @@
+[textPreview]
+
+                                HPP DELIVERY: CONTOH FITUR FORMAT
+
+StagTahap                       Tanggal         Cost/Unit   Perubahan       Amount LC         Qty
+Deliver 112511101  15-Nov-25  PT Sumber Pangan Contoh (Dummy)
+ 01-01-01-990100-000 Gula Kristal Putih 50 Kg (Dummy)
+  10Harga awal barang masuk gu 10 Nov 202     Rp 372,4150
+    Cost transfer masuk sebelum freight pusat pertama.
+  11Setelah freight pusat ke-1 10 Nov 202     Rp 411,3270     38,9120       37.939,20    1.200,00
+    Dampak freight pusat terhadap moving-average gudang transit.
+  12Setelah freight pusat ke-2 12 Nov 202     Rp 413,4317      2,1047        3.451,71      800,00
+    Dampak freight pusat terhadap moving-average gudang transit.
+  50Setelah adjustment/rebag d 14 Nov 202     Rp 412,4442    (0,9875)
+    Perubahan cost setelah freight pusat terakhir sampai barang keluar dari gudang transit.
+  60Moving average awal di gud 14 Nov 202     Rp 500,6852     88,2410
+    Efek saldo lama dan pencampuran moving-average warehouse tujuan.
+  70Setelah freight transit    14 Nov 202     Rp 511,7482     11,0630
+    Dampak freight transit terhadap moving-average warehouse tujuan.
+  80HPP Delivery               15 Nov 202     Rp 511,7482  0,0000          440.103,45      860,00
+    HPP aktual berdasarkan ABS(OINM.TransValue) / OINM.OutQty.
+
+ 01-01-01-990100-000 Gula Kristal Putih 25 Kg (Dummy)
+  10Harga awal barang masuk gu 10 Nov 202     Rp 196,4410
+    Cost transfer masuk sebelum freight pusat pertama.
+  11Setelah freight pusat ke-1 10 Nov 202     Rp 217,3225     20,8815       43.851,15    1.500,00
+    Dampak freight pusat terhadap moving-average gudang transit.
+  50Setelah adjustment/rebag d 14 Nov 202     Rp 217,3225  0,0000
+    Perubahan cost setelah freight pusat terakhir sampai barang keluar dari gudang transit.
+  60Moving average awal di gud 14 Nov 202     Rp 229,6270     12,3045
+    Efek saldo lama dan pencampuran moving-average warehouse tujuan.
+  70Setelah freight transit    14 Nov 202     Rp 234,8477      5,2207
+    Dampak freight transit terhadap moving-average warehouse tujuan.
+  80HPP Delivery               15 Nov 202     Rp 234,8477  0,0000          150.302,53      640,00
+    HPP aktual berdasarkan ABS(OINM.TransValue) / OINM.OutQty.
+
+    Rekonsiliasi item           Base cost     HPP final      Selisih
+    01-01-01-990100-0001         372,4150      511,7482 0,000000
+    01-01-01-990100-0002         196,4410      234,8477 0,000000
+
+
+
+                                HPP DELIVERY: CONTOH FITUR FORMAT
+
+StagTahap                       Tanggal         Cost/Unit   Perubahan       Amount LC         Qty
+
+Deliver 112511118  20-Nov-25  CV Mitra Niaga Contoh (Dummy)
+ 01-02-01-990200-000 Beras Medium 25 Kg (Dummy)
+  10Harga awal barang masuk gu 13 Nov 202     Rp 298,1500
+    Cost transfer masuk sebelum freight pusat pertama.
+  11Setelah freight pusat
+...[dipotong]

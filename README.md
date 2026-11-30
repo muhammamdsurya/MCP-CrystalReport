@@ -246,6 +246,18 @@ Data dummy di `examples\data` dapat dipakai untuk mencoba semua tool. Jalankan d
 
 Semua langkah harus berstatus **OK**. Hasil tersimpan di folder uji `%TEMP%\crmcp_smoke\home\output`, sehingga folder kerja tetap kosong. Contoh fitur lanjutan ada di file `Contoh_Lanjutan_v2.pdf` di folder uji tersebut. Jika ada langkah yang gagal, periksa `smoke-test-result.txt`. Untuk menguji exe di lokasi lain, tambahkan `-Exe <path exe>`.
 
+Smoke test juga memeriksa regresi. Hasil `verify` dan `textPreview` tiap langkah dibandingkan dengan snapshot di `examples\expected` (jam cetak, path absolut, dan baris kosong berlebih diabaikan). Bila berbeda, langkah berstatus **GAGAL**, potongan diff tampil di layar dan di log, dan skrip keluar dengan kode 1. Bila perubahan hasil memang disengaja, tulis ulang snapshot lalu periksa diff-nya di git sebelum commit:
+
+**PowerShell**
+```powershell
+.\smoke-test.ps1 -UpdateGolden
+```
+
+**CMD**
+```bat
+powershell -NoProfile -ExecutionPolicy Bypass -File .\smoke-test.ps1 -UpdateGolden
+```
+
 ## 3. Vibe the Report
 
 | Kebutuhan | Contoh perintah |
@@ -382,7 +394,7 @@ src/CrystalB1Mcp/   kode server
   Odbc/               daftar DSN dan isi database lewat ODBC
   Docs/               tools.json (daftar tool) dan SPEC_REFERENCE.md
 tests/              CoreTests (tanpa runtime Crystal)
-examples/           contoh spec dan data dummy (examples/data)
+examples/           contoh spec, data dummy (examples/data), snapshot smoke test (examples/expected)
 build.ps1           build dan instalasi
 smoke-test.ps1      uji semua tool dengan runtime Crystal
 mcp.example.json    contoh konfigurasi agen AI
