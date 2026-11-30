@@ -284,11 +284,12 @@ namespace CrystalB1Mcp.Crystal
                 rd.Load(rptPath, OpenReportMethod.OpenReportByTempCopy);
                 if (logon != null && logon.Has("dsn")) ApplyLogon(rd, logon.Str("dsn"), logon.Str("user"), logon.Str("password"));
 
-                var missing = SetParameters(rd, parameters ?? J.Obj());
+                var missing = SetParameters(rd, parameters ?? J.Obj(), warnings);
                 if (missing.Count > 0)
                 {
                     res["success"] = false;
                     res["error"] = "Parameter belum diisi: " + string.Join(", ", missing);
+                    if (warnings.Count > 0) res["warnings"] = warnings;   // mis. nama parameter salah ketik
                     return res;
                 }
 
@@ -362,16 +363,24 @@ namespace CrystalB1Mcp.Crystal
             foreach (ReportDocument sr in rd.Subreports) apply(sr);
         }
 
-        /// <summary>Isi parameter report utama dari values. Mengembalikan nama parameter wajib yang belum diisi.</summary>
-        static List<string> SetParameters(ReportDocument rd, Dictionary<string, object> values)
+        /// <summary>
+        /// Isi parameter report utama dari values (nama tidak peka huruf besar/kecil).
+        /// Mengembalikan parameter wajib yang belum diisi; nama di values yang tidak ada di report dicatat ke warnings.
+        /// </summary>
+        static List<string> SetParameters(ReportDocument rd, Dictionary<string, object> values, List<string> warnings)
         {
             var missing = new List<string>();
+            // byName = salinan values tanpa beda huruf: agen sering menulis "deliveryno" untuk {?DeliveryNo}
+            var byName = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+            foreach (var kv in values) byName[kv.Key] = kv.Value;
+            var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // parameter report utama yang ada
             foreach (ParameterFieldDefinition p in rd.DataDefinition.ParameterFields)
             {
                 if (!string.IsNullOrEmpty(p.ReportName)) continue; // parameter subreport (biasanya linked)
                 if (p.ParameterType != ParameterType.ReportParameter) continue;
+                known.Add(p.Name);
                 object v;
-                if (!values.TryGetValue(p.Name, out v))
+                if (!byName.TryGetValue(p.Name, out v))
                 {
                     if (!p.HasCurrentValue) missing.Add(p.Name + " (" + p.ParameterValueKind + ")");
                     continue;
@@ -386,6 +395,8 @@ namespace CrystalB1Mcp.Crystal
                 }
                 p.ApplyCurrentValues(pvs);
             }
+            foreach (var k in byName.Keys)
+                if (!known.Contains(k)) warnings.Add("Parameter '" + k + "' tidak ada di report utama; diabaikan. Lihat nama parameter dengan inspect_report.");
             return missing;
         }
 

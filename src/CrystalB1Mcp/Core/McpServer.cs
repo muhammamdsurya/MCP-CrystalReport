@@ -35,7 +35,8 @@ namespace CrystalB1Mcp.Core
     public class McpServer
     {
         public const string ServerName = "crystal-b1-mcp";
-        public const string ServerVersion = "0.3.1";
+        // Versi dibaca dari assembly, jadi satu-satunya sumber adalah <Version> di CrystalB1Mcp.csproj.
+        public static readonly string ServerVersion = typeof(McpServer).Assembly.GetName().Version.ToString(3);
         // Versi protokol MCP yang dikenali; versi pertama dipakai bila client meminta versi lain.
         static readonly string[] SupportedProtocols = { "2025-06-18", "2025-03-26", "2024-11-05" };
 

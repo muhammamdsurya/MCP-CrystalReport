@@ -11,7 +11,7 @@
   },
   {
     "name": "list_odbc_dsn",
-    "description": "List ODBC DSNs (User and System) on this machine with their driver names, as seen by this server process's bitness.",
+    "description": "List ODBC DSNs (User and System, 32-bit and 64-bit) with driver names. Each DSN has 'bitness' and 'usable': usable=false means this server process (see processBitness) cannot open it, because its driver exists only in the other bitness or is not installed. Use only DSNs with usable=true.",
     "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
   },
   {
@@ -95,7 +95,7 @@
   },
   {
     "name": "export_report",
-    "description": "Run the report against its datasource and export it (pdf default; also text, csv, xls, xlsx, doc, rtf). Returns the output path, page count and, by default, a plain-text rendering of the first pages so you can check content and layout. Use logon to point at a DSN at runtime. Parameter values: {name: value} or {name: [v1, v2]} for multi-value; dates as 'yyyy-MM-dd'.",
+    "description": "Run the report against its datasource and export it (pdf default; also text, csv, xls, xlsx, doc, rtf). Returns the output path, page count and, by default, a plain-text rendering of the first pages so you can check content and layout. Use logon to point at a DSN at runtime. Parameter values: {name: value} or {name: [v1, v2]} for multi-value; dates as 'yyyy-MM-dd'. Parameter names are case-insensitive; names not in the report are listed in 'warnings'.",
     "inputSchema": {
       "type": "object",
       "properties": {

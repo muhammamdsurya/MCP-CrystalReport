@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.Odbc;
+using System.Linq;
 using CrystalB1Mcp.Core;
 using Microsoft.Win32;
 
@@ -15,22 +16,66 @@ namespace CrystalB1Mcp.Odbc
     /// <summary>Implementasi IOdbcCatalog: registry untuk daftar DSN, System.Data.Odbc untuk isi database.</summary>
     public class OdbcCatalog : IOdbcCatalog
     {
-        /// <summary>DSN User (HKCU) lalu System (HKLM).</summary>
+        /// <summary>
+        /// DSN User (HKCU) dan System (HKLM) untuk kedua bitness. Tiap DSN diberi "bitness" (bit driver yang tersedia)
+        /// dan "usable" (bisa dibuka proses ini). DSN beda bit adalah penyebab umum "Logon failed".
+        /// </summary>
         public List<object> ListDsn()
         {
+            bool is64 = Environment.Is64BitProcess;
+            var own = is64 ? RegistryView.Registry64 : RegistryView.Registry32;     // view registry proses ini
+            var other = is64 ? RegistryView.Registry32 : RegistryView.Registry64;   // view bitness lain
+            string ownBits = is64 ? "64-bit" : "32-bit", otherBits = is64 ? "32-bit" : "64-bit";
+            bool os64 = Environment.Is64BitOperatingSystem;   // Windows 32-bit tidak punya view lain
+            var ownDrivers = Drivers(own);
+            var otherDrivers = os64 ? Drivers(other) : new HashSet<string>();
+
             var list = new List<object>();
-            Read(Registry.CurrentUser, "User", list);
-            Read(Registry.LocalMachine, "System", list);
+            // DSN User: satu daftar di HKCU untuk kedua bitness; bisa dipakai bila driver-nya terpasang di bit proses ini.
+            foreach (var d in Read(RegistryHive.CurrentUser, own, "User"))
+            {
+                string drv = d.Str("driver");
+                bool inOwn = ownDrivers.Contains(drv), inOther = otherDrivers.Contains(drv);
+                d["bitness"] = inOwn && inOther ? "32/64-bit" : inOwn ? ownBits : inOther ? otherBits : "driver tidak terpasang";
+                d["usable"] = inOwn;
+                list.Add(d);
+            }
+            // DSN System: terpisah per bitness (64-bit di HKLM\Software, 32-bit di WOW6432Node).
+            foreach (var d in Read(RegistryHive.LocalMachine, own, "System"))
+            {
+                d["bitness"] = ownBits;
+                d["usable"] = ownDrivers.Contains(d.Str("driver"));
+                list.Add(d);
+            }
+            if (os64)
+                foreach (var d in Read(RegistryHive.LocalMachine, other, "System"))
+                {
+                    d["bitness"] = otherBits;
+                    d["usable"] = false;   // proses ini tidak bisa memuat driver bit lain
+                    list.Add(d);
+                }
             return list;
         }
 
-        /// <summary>Baca DSN dari satu hive registry. scope = label "User" / "System" di hasil.</summary>
-        static void Read(RegistryKey hive, string scope, List<object> list)
+        /// <summary>Nama driver ODBC yang terpasang pada satu bitness (ODBCINST.INI\ODBC Drivers).</summary>
+        static HashSet<string> Drivers(RegistryView view)
         {
+            var s = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using (var hk = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view))
+            using (var key = hk.OpenSubKey(@"Software\ODBC\ODBCINST.INI\ODBC Drivers"))
+                if (key != null) foreach (var n in key.GetValueNames()) s.Add(n);
+            return s;
+        }
+
+        /// <summary>Baca DSN dari satu hive + view registry. scope = label "User" / "System" di hasil.</summary>
+        static List<Dictionary<string, object>> Read(RegistryHive hive, RegistryView view, string scope)
+        {
+            var list = new List<Dictionary<string, object>>();
+            using (var hk = RegistryKey.OpenBaseKey(hive, view))
             // Daftar DSN: nama value = nama DSN, isi value = nama driver.
-            using (var key = hive.OpenSubKey(@"Software\ODBC\ODBC.INI\ODBC Data Sources"))
+            using (var key = hk.OpenSubKey(@"Software\ODBC\ODBC.INI\ODBC Data Sources"))
             {
-                if (key == null) return;
+                if (key == null) return list;
                 foreach (var name in key.GetValueNames())
                 {
                     var d = J.Obj();
@@ -38,7 +83,7 @@ namespace CrystalB1Mcp.Odbc
                     d["scope"] = scope;
                     d["driver"] = Convert.ToString(key.GetValue(name));
                     // Detail DSN (dk = key DSN): folder CSV, server, database, atau node HANA.
-                    using (var dk = hive.OpenSubKey(@"Software\ODBC\ODBC.INI\" + name))
+                    using (var dk = hk.OpenSubKey(@"Software\ODBC\ODBC.INI\" + name))
                     {
                         if (dk != null)
                         {
@@ -52,6 +97,7 @@ namespace CrystalB1Mcp.Odbc
                     list.Add(d);
                 }
             }
+            return list;
         }
 
         /// <summary>
@@ -109,12 +155,17 @@ namespace CrystalB1Mcp.Odbc
                 if (sampleRows > 0)
                 {
                     // Cara mengutip nama tabel beda antar driver: [x] (Jet/SQL Server), "x" (HANA/standar), lalu tanpa kutip.
+                    var quoted = new[] { "[" + name.Replace("]", "]]") + "]", "\"" + name.Replace("\"", "\"\"") + "\"", name };
+                    // TOP n membatasi baris di sisi database (SQL Server, HANA, Access/Jet), jadi tabel besar tetap cepat.
+                    // Tanpa TOP hanya cadangan untuk driver yang tidak mengenalnya (reader tetap berhenti setelah n baris).
+                    var sqls = quoted.Select(q => "SELECT TOP " + sampleRows + " * FROM " + q)
+                                     .Concat(quoted.Select(q => "SELECT * FROM " + q));
                     Exception last = null;
-                    foreach (var quoted in new[] { "[" + name.Replace("]", "]]") + "]", "\"" + name.Replace("\"", "\"\"") + "\"", name })
+                    foreach (var sql in sqls)
                     {
                         try
                         {
-                            using (var cmd = new OdbcCommand("SELECT * FROM " + quoted, cn))
+                            using (var cmd = new OdbcCommand(sql, cn))
                             using (var rd = cmd.ExecuteReader())   // rd = reader hasil query
                             {
                                 var types = new List<object>();

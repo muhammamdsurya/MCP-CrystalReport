@@ -290,7 +290,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\smoke-test.ps1 -UpdateGold
 | `build.ps1` tidak dapat dijalankan | Di PowerShell, jalankan `Set-ExecutionPolicy -Scope Process Bypass` terlebih dahulu. Di CMD, pakai `powershell -ExecutionPolicy Bypass -File .\build.ps1`. |
 | Build gagal: assembly `CrystalDecisions.*` tidak ditemukan | Runtime belum terpasang (ulangi Langkah 2), atau DLL ada di folder lain: tambahkan `-CrystalDir <folder berisi DLL>`. |
 | crystal-b1 tidak muncul | Periksa path exe dan konfigurasi, lalu mulai ulang aplikasi agen AI. |
-| Muncul "Logon failed" | Bit DSN atau driver berbeda. Samakan 32/64-bit dengan hasil build. |
+| Muncul "Logon failed" | Bit DSN atau driver berbeda. Minta agen menjalankan `list_odbc_dsn`: DSN dengan `usable=false` tidak bisa dipakai server ini. Samakan 32/64-bit dengan hasil build. |
+| Muncul "Parameter belum diisi" | Cek `warnings` di hasil export: nama parameter yang salah ketik ditampilkan di sana. Huruf besar/kecil tidak berpengaruh. |
 | Muncul "Template tidak ditemukan" | Pastikan file ada di `C:\CrystalMcp\templates` dan namanya benar. |
 | Muncul "Tabel '...' tidak ada di DSN" | Jalankan `describe_dsn` tanpa `table` untuk melihat nama tabel yang benar. |
 | Muncul "File output sudah ada" | Minta agen menimpa file (`overwrite`), atau simpan dengan nama lain. |

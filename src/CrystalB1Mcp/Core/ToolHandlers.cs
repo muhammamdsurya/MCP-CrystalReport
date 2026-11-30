@@ -50,7 +50,7 @@ namespace CrystalB1Mcp.Core
             {
                 { "server_info", ServerInfo },
                 { "get_spec_reference", a => ToolResult.Ok(Resources.Read("SPEC_REFERENCE.md")) },
-                { "list_odbc_dsn", a => { var r = J.Obj(); r["dsn"] = _odbc.ListDsn(); r["processBitness"] = Environment.Is64BitProcess ? "64-bit" : "32-bit"; return ToolResult.Ok(r); } },
+                { "list_odbc_dsn", ListDsn },
                 { "describe_dsn", DescribeDsn },
                 { "list_reports", ListReports },
                 { "create_report", CreateReport },
@@ -69,6 +69,19 @@ namespace CrystalB1Mcp.Core
             r["templateExists"] = File.Exists(Path.Combine(_cfg.TemplateDir, _cfg.DefaultTemplate));
             try { r["runtime"] = _engine.Info(); }
             catch (Exception ex) { r["runtime"] = "Runtime Crystal tidak bisa dimuat: " + McpServer.Unwrap(ex).Message; }
+            return ToolResult.Ok(r);
+        }
+
+        /// <summary>Daftar DSN kedua bitness + bitness proses server, dengan petunjuk bila ada DSN yang tidak bisa dipakai.</summary>
+        ToolResult ListDsn(Dictionary<string, object> a)
+        {
+            var r = J.Obj();
+            var dsn = _odbc.ListDsn();
+            r["processBitness"] = Environment.Is64BitProcess ? "64-bit" : "32-bit";
+            r["dsn"] = dsn;
+            if (dsn.OfType<Dictionary<string, object>>().Any(d => d.Has("usable") && !d.Bool("usable")))
+                r["hint"] = "DSN dengan usable=false tidak bisa dibuka server ini: drivernya hanya ada di bit lain atau belum terpasang (lihat 'bitness'). " +
+                            "Pakai DSN yang usable=true, atau build ulang server dengan bit yang sama (build.ps1 -Platform x86 / x64).";
             return ToolResult.Ok(r);
         }
 
