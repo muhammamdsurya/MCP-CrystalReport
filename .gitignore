@@ -17,3 +17,6 @@ template-run.txt
 
 # Output report lokal
 output/
+
+# Knowledge graph (graphify)
+graphify-out/

@@ -24,7 +24,24 @@ namespace CrystalB1Mcp.Crystal
         public dynamic Rcd;
         public dynamic Conn;
         public List<string> Warnings = new List<string>();
-        public HashSet<string> UsedNames;
+        HashSet<string> _usedNames;
+
+        /// <summary>Nama objek yang sudah ada di report. Dibaca sekali saat pertama dipakai, oleh jalur mana pun.</summary>
+        public HashSet<string> UsedNames
+        {
+            get
+            {
+                if (_usedNames != null) return _usedNames;
+                _usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                try
+                {
+                    foreach (var o in Ras.Items(Rcd.ReportDefController.ReportObjectController.GetAllReportObjects()))
+                        _usedNames.Add((string)o.Name);
+                }
+                catch (Exception ex) { Warnings.Add("Daftar nama objek tidak terbaca: " + ex.Message); }
+                return _usedNames;
+            }
+        }
         public Dictionary<string, int> HeightRequests = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         public int Counter;
     }
@@ -36,6 +53,7 @@ namespace CrystalB1Mcp.Crystal
             var res = J.Obj();
             var log = new List<object>();
             bool anyError = false;
+            var heights = new Dictionary<string, int>();   // tinggi yang diminta, dicek ulang setelah simpan
             var rd = new ReportDocument();
             try
             {
@@ -93,7 +111,7 @@ namespace CrystalB1Mcp.Crystal
                 if (finalPass.Count > 0) res["finalPassWarnings"] = finalPass;
                 Save(ctx, outPath);
                 res["saved"] = true;
-                res["_heights"] = ctx.HeightRequests;
+                heights = ctx.HeightRequests;
                 res["output"] = outPath;
                 res["success"] = !anyError;
             }
@@ -110,9 +128,8 @@ namespace CrystalB1Mcp.Crystal
                 v["groups"] = ((List<object>)full["groups"]).Count;
                 var secList = ((List<object>)full["sections"]).Cast<Dictionary<string, object>>().ToList();
                 v["sections"] = secList.Select(s => s["section"] + ": " + ((List<object>)s["objects"]).Count + " objek, tinggi " + s["heightTwips"]).ToList();
-                var req = res.ContainsKey("_heights") ? (Dictionary<string, int>)res["_heights"] : new Dictionary<string, int>();
                 var mismatch = new List<string>();
-                foreach (var kv in req)
+                foreach (var kv in heights)
                 {
                     var sec = secList.FirstOrDefault(s => string.Equals((string)s["section"], kv.Key, StringComparison.OrdinalIgnoreCase));
                     if (sec != null && Convert.ToInt32(sec["heightTwips"]) != kv.Value)
@@ -122,7 +139,6 @@ namespace CrystalB1Mcp.Crystal
                 res["verify"] = v;
             }
             catch (Exception ex) { res["verifyError"] = McpServer.Unwrap(ex).Message; }
-            res.Remove("_heights");
             return res;
         }
 
@@ -165,10 +181,14 @@ namespace CrystalB1Mcp.Crystal
                 case "set_page": return SetPage(c, a);
                 case "set_title": return SetTitle(c, a);
                 case "set_section": return SetSection(c, a);
+                case "add_section": return AddSection(c, a);
                 case "add_object": return AddObject(c, a);
+                case "format_object": return FormatObject(c, a);
                 case "remove_object": return RemoveObject(c, a);
                 case "move_object": return MoveObject(c, a);
                 case "set_text": return SetText(c, a);
+                case "add_chart": return AddChart(c, a);
+                case "add_subreport": return AddSubreport(c, a);
                 default: throw new NotSupportedException("Operasi tidak dikenal: " + op.Op);
             }
         }
@@ -567,8 +587,27 @@ namespace CrystalB1Mcp.Crystal
                 baseName = canon.Substring(0, colon);
                 idx = int.Parse(canon.Substring(colon + 1), CultureInfo.InvariantCulture);
             }
+            List<string> diag;
+            var map = AreaMap(c, out diag);
+            dynamic ar;
+            if (map.TryGetValue(baseName, out ar))
+            {
+                List<dynamic> secs = SectionsOf((object)ar);
+                if (idx < 1 || idx > secs.Count) throw new ArgumentException("Section " + name + " tidak ada (area " + baseName + " punya " + secs.Count + " section).");
+                return secs[idx - 1];
+            }
+            dynamic byName = RasSectionByName(c, name);
+            if (byName != null) return byName;
+            throw new ArgumentException("Section '" + name + "' tidak ditemukan. Tersedia: " + string.Join(", ", map.Keys) +
+                ". Area terbaca (" + diag.Count + "): " + string.Join(" ; ", diag) +
+                ". GroupHeaderN/GroupFooterN baru ada setelah add_group; section tambahan dibuat dengan add_section.");
+        }
+
+        /// <summary>Peta nama area kanonik (ReportHeader, GroupHeader1, Details, ...) ke area RAS.</summary>
+        static Dictionary<string, dynamic> AreaMap(RasContext c, out List<string> diag)
+        {
             var map = new Dictionary<string, dynamic>(StringComparer.OrdinalIgnoreCase);
-            var diag = new List<string>();
+            diag = new List<string>();
             List<dynamic> areas = Ras.List((object)c.Rcd.ReportDefinition.Areas);
             var cats = new List<string>();
             foreach (var area in areas)
@@ -588,18 +627,49 @@ namespace CrystalB1Mcp.Crystal
                            : cat;
                 map[key] = areas[i];
             }
-            dynamic ar;
-            if (map.TryGetValue(baseName, out ar))
+            return map;
+        }
+
+        static string AddSection(RasContext c, Dictionary<string, object> a)
+        {
+            string areaName = a.Str("area").Trim();
+            if (areaName.Equals("Detail", StringComparison.OrdinalIgnoreCase)) areaName = "Details";
+            List<string> diag;
+            var map = AreaMap(c, out diag);
+            dynamic area;
+            if (!map.TryGetValue(areaName, out area))
+                throw new ArgumentException("Area '" + areaName + "' tidak ada. Tersedia: " + string.Join(", ", map.Keys) + ". Area group baru ada setelah add_group.");
+            int count = SectionsOf((object)area).Count;
+            int pos = a.Has("index") ? Math.Max(1, Math.Min(count + 1, a.Int("index"))) : count + 1;   // posisi 1-based
+            int height = a.Int("height", 300);
+            dynamic ctl = c.Rcd.ReportDefController.ReportSectionController;
+            Ras.Try("Tambah section di " + areaName,
+                () =>
+                {
+                    dynamic s = Ras.New("Section");
+                    s.Kind = area.Kind;
+                    s.Height = height;
+                    ctl.Add(s, area, pos > count ? -1 : pos - 1);
+                },
+                () =>
+                {
+                    dynamic s = Ras.New("Section");
+                    s.Kind = area.Kind;
+                    s.Height = height;
+                    s.Name = "crmcpSection" + Guid.NewGuid().ToString("N").Substring(0, 6);
+                    ctl.Add(s, area, pos > count ? -1 : pos - 1);
+                });
+            string canon = pos == 1 ? areaName : areaName + ":" + pos;
+            int now = SectionsOf((object)AreaMap(c, out diag)[areaName]).Count;
+            if (now != count + 1) throw new InvalidOperationException("Section tidak bertambah di area " + areaName + " (tetap " + now + ").");
+            if (a.Has("suppress") || a.Has("conditional"))
             {
-                List<dynamic> secs = SectionsOf((object)ar);
-                if (idx < 1 || idx > secs.Count) throw new ArgumentException("Section " + name + " tidak ada (area " + baseName + " punya " + secs.Count + " section).");
-                return secs[idx - 1];
+                var s2 = new Dictionary<string, object>(a);
+                s2["section"] = canon;
+                s2.Remove("height");
+                SetSection(c, s2);
             }
-            dynamic byName = RasSectionByName(c, name);
-            if (byName != null) return byName;
-            throw new ArgumentException("Section '" + name + "' tidak ditemukan. Tersedia: " + string.Join(", ", map.Keys) +
-                ". Area terbaca (" + areas.Count + "): " + string.Join(" ; ", diag) +
-                ". GroupHeaderN/GroupFooterN baru ada setelah add_group.");
+            return "section " + canon + " dibuat (area " + areaName + " sekarang " + now + " section)";
         }
 
         static string SetSection(RasContext c, Dictionary<string, object> a)
@@ -656,20 +726,73 @@ namespace CrystalB1Mcp.Crystal
                 }
                 sec = FindSection(c, name);
             }
-            if (a.Has("suppress"))
+            var flags = SectionFlags.Where(f => a.Has(f.Key)).ToList();
+            var cond = a.ObjOf("conditional");
+            if (a.Has("suppress") || flags.Count > 0 || a.Has("backgroundColor") || cond != null)
             {
                 bool sup = a.Bool("suppress");
-                Ras.Try("Suppress section " + name,
+                bool onlySuppress = flags.Count == 0 && !a.Has("backgroundColor") && cond == null;
+                Ras.Try("Format section " + name,
                     () =>
                     {
                         dynamic fmt = sec.Format.Clone(true);
-                        fmt.EnableSuppress = sup;
+                        if (a.Has("suppress")) fmt.EnableSuppress = sup;
+                        foreach (var f in flags) Ras.Set(fmt, f.Value, a.Bool(f.Key));
+                        if (a.Has("backgroundColor")) Ras.Set(fmt, "BackgroundColor", Ras.ColorRef(a.Str("backgroundColor")));
+                        if (cond != null)
+                        {
+                            object cfs = fmt.ConditionFormulas;
+                            foreach (var kv in cond)
+                                cfs = SetCondition(cfs, "SectionAreaFormatConditionFormulas", "CrSectionAreaFormatConditionFormulaTypeEnum",
+                                    SectionConditionMembers[kv.Key], Convert.ToString(kv.Value, CultureInfo.InvariantCulture));
+                            fmt.ConditionFormulas = (dynamic)cfs;
+                        }
                         ctl.SetProperty(sec, (dynamic)Ras.Enum("CrReportSectionPropertyEnum", "crReportSectionPropertyFormat"), fmt);
                     },
-                    () => { c.Rd.ReportDefinition.Sections[(string)sec.Name].SectionFormat.EnableSuppress = sup; });
-                done.Add("suppress " + sup);
+                    () =>
+                    {
+                        if (!onlySuppress) throw new NotSupportedException("fallback engine hanya untuk suppress");
+                        c.Rd.ReportDefinition.Sections[(string)sec.Name].SectionFormat.EnableSuppress = sup;
+                    });
+                if (a.Has("suppress")) done.Add("suppress " + sup);
+                foreach (var f in flags) done.Add(f.Key + " " + a.Bool(f.Key));
+                if (a.Has("backgroundColor")) done.Add("background " + a.Str("backgroundColor"));
+                if (cond != null) done.Add("kondisi: " + string.Join(", ", cond.Keys));
             }
             return name + ": " + (done.Count == 0 ? "tidak ada perubahan" : string.Join(", ", done));
+        }
+
+        static readonly Dictionary<string, string> SectionFlags = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "newPageBefore", "EnableNewPageBefore" }, { "newPageAfter", "EnableNewPageAfter" },
+            { "keepTogether", "EnableKeepTogether" }, { "suppressIfBlank", "EnableSuppressIfBlank" },
+            { "printAtBottom", "EnablePrintAtBottomOfPage" }, { "resetPageNumberAfter", "EnableResetPageNumberAfter" },
+            { "underlay", "EnableUnderlaySection" },
+        };
+
+        static readonly Dictionary<string, string> SectionConditionMembers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "suppress", "crSectionAreaConditionFormulaTypeEnableSuppress" },
+            { "newPageBefore", "crSectionAreaConditionFormulaTypeEnableNewPageBefore" },
+            { "newPageAfter", "crSectionAreaConditionFormulaTypeEnableNewPageAfter" },
+            { "keepTogether", "crSectionAreaConditionFormulaTypeEnableKeepTogether" },
+            { "background", "crSectionAreaConditionFormulaTypeBackgroundColor" },
+        };
+
+        /// <summary>
+        /// Pasang satu condition formula (Formula[id] = text) pada koleksi ConditionFormulas RAS.
+        /// Property "Formula" ber-indeks, jadi di-set lewat reflection/IDispatch. Koleksi null dibuat baru.
+        /// </summary>
+        static object SetCondition(object coll, string collType, string enumType, string member, string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException("Teks formula kondisi kosong (" + member + ").");
+            if (coll == null) coll = Ras.New(collType);
+            dynamic cf = Ras.New("ConditionFormula");
+            cf.Text = text;
+            cf.Syntax = (dynamic)Ras.Enum("CrFormulaSyntaxEnum", "crFormulaSyntaxCrystal");
+            object id = Ras.Enum(enumType, member);
+            coll.GetType().InvokeMember("Formula", System.Reflection.BindingFlags.SetProperty, null, coll, new object[] { id, cf });
+            return coll;
         }
 
         // ============================================================ objects
@@ -678,7 +801,18 @@ namespace CrystalB1Mcp.Crystal
             string secName = a.Str("section");
             dynamic sec = FindSection(c, secName);
             var o = a.ObjOf("object");
-            var font = o.ObjOf("font") ?? a.ObjOf("defaultFont");
+            // Font objek ditumpuk di atas defaultFont (mis. {bold:true} tetap memakai ukuran default).
+            var font = a.ObjOf("defaultFont");
+            var own = o.ObjOf("font");
+            if (own != null)
+            {
+                if (font == null) font = own;
+                else
+                {
+                    font = new Dictionary<string, object>(font);
+                    foreach (var kv in own) font[kv.Key] = kv.Value;
+                }
+            }
             string type = o.Str("type").ToLowerInvariant();
             int left = o.Int("left"), top = o.Int("top"), width = o.Int("width"), height = o.Int("height", type == "line" ? 0 : 240);
             string name = UniqueName(c, o.Str("name"), type);
@@ -733,7 +867,8 @@ namespace CrystalB1Mcp.Crystal
                 obj.Height = height;
                 ApplyFont(c, obj, font);
                 ApplyFormat(c, obj, o);
-                if (type == "field" && (o.Has("decimals") || o.Has("thousands"))) ApplyNumberFormat(c, obj, o);
+                if (type == "field") ApplyFieldFormats(c, obj, o);
+                ApplyConditional(c, obj, o.ObjOf("conditional"));
             }
 
             c.Rcd.ReportDefController.ReportObjectController.Add(obj, sec, -1);
@@ -781,12 +916,16 @@ namespace CrystalB1Mcp.Crystal
                     dynamic fc = null;
                     try { fc = target.FontColor; } catch { }
                     if (fc == null) fc = Ras.New("FontColor");
+                    else fc = fc.Clone(true);
+                    // Nilai yang tidak disebut diambil dari font lama (format_object pada objek template).
+                    dynamic old = null;
+                    try { old = fc.Font; } catch { }
                     dynamic f = NewFont();
                     // Ras.Set mengonversi ke tipe property sebenarnya (decimal/float/double).
-                    Ras.Set(f, "Name", font.Str("name", "Arial"));
-                    Ras.Set(f, "Size", (decimal)font.Num("size", 9));
-                    Ras.Set(f, "Bold", font.Bool("bold"));
-                    Ras.Set(f, "Italic", font.Bool("italic"));
+                    Ras.Set(f, "Name", font.Str("name", old != null ? (string)old.Name : "Arial"));
+                    Ras.Set(f, "Size", font.Has("size") ? (decimal)font.Num("size") : old != null ? Convert.ToDecimal(old.Size) : 9m);
+                    Ras.Set(f, "Bold", font.Has("bold") ? font.Bool("bold") : old != null && (bool)old.Bold);
+                    Ras.Set(f, "Italic", font.Has("italic") ? font.Bool("italic") : old != null && (bool)old.Italic);
                     fc.Font = f;
                     if (font.Has("color")) Ras.Set(fc, "Color", Ras.ColorRef(font.Str("color")));
                     target.FontColor = fc;
@@ -806,18 +945,35 @@ namespace CrystalB1Mcp.Crystal
 
         static void ApplyFormat(RasContext c, dynamic obj, Dictionary<string, object> o)
         {
-            if (!o.Has("align") && !o.Has("canGrow") && !o.Has("suppressIfDuplicated")) return;
-            Ras.Best(c.Warnings, "Format objek",
-                () =>
-                {
-                    dynamic fmt = null;
-                    try { fmt = obj.Format; } catch { }
-                    if (fmt == null) fmt = Ras.New("ObjectFormat");
-                    else fmt = fmt.Clone(true);
-                    if (o.Has("align")) fmt.HorizontalAlignment = (dynamic)AlignEnum(o.Str("align"));
-                    if (o.Has("canGrow")) fmt.EnableCanGrow = o.Bool("canGrow");
-                    obj.Format = fmt;
-                });
+            if (o.Has("align") || o.Has("canGrow") || o.Has("suppress"))
+                Ras.Try("Format objek",
+                    () =>
+                    {
+                        dynamic fmt = null;
+                        try { fmt = obj.Format; } catch { }
+                        if (fmt == null) fmt = Ras.New("ObjectFormat");
+                        else fmt = fmt.Clone(true);
+                        if (o.Has("align")) fmt.HorizontalAlignment = (dynamic)AlignEnum(o.Str("align"));
+                        if (o.Has("canGrow")) fmt.EnableCanGrow = o.Bool("canGrow");
+                        if (o.Has("suppress")) fmt.EnableSuppress = o.Bool("suppress");
+                        obj.Format = fmt;
+                    });
+            if (o.Has("background") || o.Has("border"))
+                Ras.Try("Border/background objek",
+                    () =>
+                    {
+                        dynamic b = null;
+                        try { b = obj.Border; } catch { }
+                        b = b == null ? Ras.New("Border") : b.Clone(true);
+                        if (o.Has("background")) Ras.Set(b, "BackgroundColor", Ras.ColorRef(o.Str("background")));
+                        if (o.Has("border"))
+                        {
+                            object style = Ras.Enum("CrLineStyleEnum", o.Bool("border") ? "crLineStyleSingle" : "crLineStyleNoLine");
+                            foreach (var side in new[] { "LeftLineStyle", "RightLineStyle", "TopLineStyle", "BottomLineStyle" }) Ras.Set(b, side, style);
+                            if (o.Has("borderColor")) Ras.Set(b, "BorderColor", Ras.ColorRef(o.Str("borderColor")));
+                        }
+                        obj.Border = b;
+                    });
             if (o.Has("suppressIfDuplicated"))
                 Ras.Best(c.Warnings, "Suppress if duplicated",
                     () =>
@@ -842,9 +998,189 @@ namespace CrystalB1Mcp.Crystal
             "crRoundingTypeRoundToHundredThousandth", "crRoundingTypeRoundToMillionth"
         };
 
+        static readonly string[] NumericKeys =
+        {
+            "decimals", "thousands", "decimalSymbol", "thousandSymbol", "suppressIfZero", "zeroAs", "negative", "currencySymbol", "currencyPosition"
+        };
+
+        static readonly Dictionary<string, string> NegativeMembers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "minus", "crNegativeTypeLeadingMinus" }, { "trailing", "crNegativeTypeTrailingMinus" },
+            { "bracket", "crNegativeTypeBracketed" }, { "none", "crNegativeTypeNotNegative" },
+        };
+
+        /// <summary>Format angka dan/atau tanggal pada field object, sesuai kunci yang ada di spec.</summary>
+        static void ApplyFieldFormats(RasContext c, dynamic obj, Dictionary<string, object> o)
+        {
+            if (NumericKeys.Any(o.Has)) ApplyNumberFormat(c, obj, o);
+            if (o.Has("dateFormat")) ApplyDateFormat(c, obj, o.Str("dateFormat"));
+        }
+
+        static void ApplyDateFormat(RasContext c, dynamic obj, string pattern)
+        {
+            var p = DatePattern.Parse(pattern);
+            Func<string, string, object> E = (t, m) => Ras.Enum(t, m);
+            Ras.Try("Format tanggal '" + pattern + "'",
+                () =>
+                {
+                    dynamic ff = null;
+                    try { ff = obj.FieldFormat; } catch { }
+                    ff = ff == null ? Ras.New("FieldFormat") : ff.Clone(true);
+                    if (p.HasDate)
+                    {
+                        dynamic df = null;
+                        try { df = ff.DateFormat; } catch { }
+                        if (df == null) df = Ras.New("DateFieldFormat");
+                        df.SystemDefaultType = (dynamic)E("CrDateSystemDefaultTypeEnum", "crDateSystemDefaultTypeNotUsingDefaults");
+                        df.DayFormat = (dynamic)E("CrDayFormatEnum", p.Day);
+                        df.MonthFormat = (dynamic)E("CrMonthFormatEnum", p.Month);
+                        df.YearFormat = (dynamic)E("CrYearFormatEnum", p.Year);
+                        df.DateOrder = (dynamic)E("CrDateOrderEnum", p.Order);
+                        df.DayOfWeekType = (dynamic)E("CrDayOfWeekTypeEnum", "crDayOfWeekTypeNoDayOfWeek");
+                        df.DateFirstSeparator = p.FirstSeparator;
+                        df.DateSecondSeparator = p.SecondSeparator;
+                        df.DatePrefixSeparator = p.Prefix;
+                        df.DateSuffixSeparator = p.Suffix;
+                        ff.DateFormat = df;
+                    }
+                    if (p.HasTime)
+                    {
+                        dynamic tf = null;
+                        try { tf = ff.TimeFormat; } catch { }
+                        if (tf == null) tf = Ras.New("TimeFieldFormat");
+                        tf.TimeBase = (dynamic)E("CrTimeBaseEnum", p.TimeBase);
+                        tf.HourFormat = (dynamic)E("CrHourFormatEnum", p.Hour);
+                        tf.MinuteFormat = (dynamic)E("CrMinuteFormatEnum", p.Minute);
+                        tf.SecondFormat = (dynamic)E("CrSecondFormatEnum", p.Second);
+                        tf.HourMinuteSeparator = p.HourMinuteSeparator;
+                        tf.MinuteSecondSeparator = p.MinuteSecondSeparator;
+                        if (p.AmPm)
+                        {
+                            tf.AMPMFormat = (dynamic)E("CrAMPMFormatEnum", p.AmPmBefore ? "crAMPMFormatBefore" : "crAMPMFormatAfter");
+                            tf.AMString = "AM"; tf.PMString = "PM";
+                        }
+                        ff.TimeFormat = tf;
+                    }
+                    dynamic dtf = null;
+                    try { dtf = ff.DateTimeFormat; } catch { }
+                    if (dtf == null) dtf = Ras.New("DateTimeFieldFormat");
+                    dtf.DateTimeOrder = (dynamic)E("CrDateTimeOrderEnum",
+                        p.HasDate && p.HasTime ? (p.TimeFirst ? "crDateTimeOrderTimeThenDate" : "crDateTimeOrderDateThenTime")
+                        : p.HasDate ? "crDateTimeOrderDateOnly" : "crDateTimeOrderTimeOnly");
+                    dtf.DateTimeSeparator = p.DateTimeSeparator;
+                    ff.DateTimeFormat = dtf;
+                    dynamic cf = null;
+                    try { cf = ff.CommonFormat; } catch { }
+                    if (cf == null) cf = Ras.New("CommonFieldFormat");
+                    cf.EnableSystemDefault = false;
+                    ff.CommonFormat = cf;
+                    obj.FieldFormat = ff;
+                });
+        }
+
+        static readonly Dictionary<string, string> ObjectConditionMembers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "suppress", "crObjectFormatConditionFormulaTypeEnableSuppress" },
+            { "align", "crObjectFormatConditionFormulaTypeHorizontalAlignment" },
+            { "displayString", "crObjectFormatConditionFormulaTypeDisplayString" },
+        };
+
+        /// <summary>
+        /// Conditional formatting objek. Nilai = formula Crystal:
+        /// suppress/bold/italic = kondisi boolean; color/background = warna (crRed, crNoColor, ...);
+        /// align = crLeftAlign/crRightAlign/crCenteredAlign; displayString = teks tampilan.
+        /// </summary>
+        static void ApplyConditional(RasContext c, dynamic obj, Dictionary<string, object> cond)
+        {
+            if (cond == null || cond.Count == 0) return;
+            Func<string, string> F = k => cond.Has(k) ? Convert.ToString(cond.Get(k), CultureInfo.InvariantCulture) : null;
+
+            var objKeys = ObjectConditionMembers.Keys.Where(cond.Has).ToList();
+            if (objKeys.Count > 0)
+                Ras.Try("Kondisi objek (" + string.Join(", ", objKeys) + ")",
+                    () =>
+                    {
+                        dynamic fmt = null;
+                        try { fmt = obj.Format; } catch { }
+                        fmt = fmt == null ? Ras.New("ObjectFormat") : fmt.Clone(true);
+                        object cfs = fmt.ConditionFormulas;
+                        foreach (var k in objKeys)
+                            cfs = SetCondition(cfs, "ObjectFormatConditionFormulas", "CrObjectFormatConditionFormulaTypeEnum", ObjectConditionMembers[k], F(k));
+                        fmt.ConditionFormulas = (dynamic)cfs;
+                        obj.Format = fmt;
+                    });
+
+            if (cond.Has("color") || cond.Has("bold") || cond.Has("italic"))
+                Ras.Try("Kondisi font",
+                    () =>
+                    {
+                        dynamic fc = null;
+                        try { fc = obj.FontColor; } catch { }
+                        if (fc == null)
+                        {
+                            fc = Ras.New("FontColor");
+                            dynamic f = NewFont();
+                            Ras.Set(f, "Name", "Arial");
+                            Ras.Set(f, "Size", 9m);
+                            fc.Font = f;
+                        }
+                        else fc = fc.Clone(true);
+                        object cfs = fc.ConditionFormulas;
+                        if (cond.Has("color"))
+                            cfs = SetCondition(cfs, "FontColorConditionFormulas", "CrFontColorConditionFormulaTypeEnum", "crFontColorConditionFormulaTypeColor", F("color"));
+                        if (cond.Has("bold") || cond.Has("italic"))
+                        {
+                            string b = F("bold") ?? "false", i = F("italic") ?? "false";
+                            string style = "if (" + b + ") and (" + i + ") then crBoldItalic else if (" + b + ") then crBold else if (" + i + ") then crItalic else crRegular";
+                            cfs = SetCondition(cfs, "FontColorConditionFormulas", "CrFontColorConditionFormulaTypeEnum", "crFontColorConditionFormulaTypeStyle", style);
+                        }
+                        fc.ConditionFormulas = (dynamic)cfs;
+                        obj.FontColor = fc;
+                    });
+
+            if (cond.Has("background"))
+                Ras.Try("Kondisi background",
+                    () =>
+                    {
+                        dynamic b = null;
+                        try { b = obj.Border; } catch { }
+                        b = b == null ? Ras.New("Border") : b.Clone(true);
+                        object cfs = b.ConditionFormulas;
+                        cfs = SetCondition(cfs, "BorderConditionFormulas", "CrBorderConditionFormulaTypeEnum", "crBorderConditionFormulaTypeBackgroundColor", F("background"));
+                        b.ConditionFormulas = (dynamic)cfs;
+                        obj.Border = b;
+                    });
+        }
+
+        static string FormatObject(RasContext c, Dictionary<string, object> a)
+        {
+            string name = a.Str("name");
+            dynamic o = FindObject(c, name);
+            // Lewat COM, Kind bisa berupa nama enum atau angka mentah.
+            object kindObj = o.Kind;
+            string kind = Convert.ToString(kindObj, CultureInfo.InvariantCulture);
+            int kindNum;
+            bool isField = kind.IndexOf("Field", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                (int.TryParse(kind, out kindNum) && kindNum == Convert.ToInt32(Ras.Enum("CrReportObjectKindEnum", "crReportObjectKindField")));
+            dynamic n = o.Clone(true);
+            ApplyFont(c, n, a.ObjOf("font"));
+            ApplyFormat(c, n, a);
+            bool wantsField = NumericKeys.Any(a.Has) || a.Has("dateFormat");
+            if (wantsField)
+            {
+                if (!isField)
+                    throw new ArgumentException("Objek '" + name + "' (" + kind + ") bukan field; format angka/tanggal hanya untuk field.");
+                ApplyFieldFormats(c, n, a);
+            }
+            ApplyConditional(c, n, a.ObjOf("conditional"));
+            c.Rcd.ReportDefController.ReportObjectController.Modify(o, n);
+            var what = a.Keys.Where(k => k != "name").ToList();
+            return "format objek '" + name + "' diubah: " + string.Join(", ", what);
+        }
+
         static void ApplyNumberFormat(RasContext c, dynamic obj, Dictionary<string, object> o)
         {
-            Ras.Best(c.Warnings, "Format angka (pakai formula ToText bila gagal)",
+            Ras.Try("Format angka",
                 () =>
                 {
                     dynamic ff = null;
@@ -882,6 +1218,16 @@ namespace CrystalB1Mcp.Crystal
                             () => nf.ThousandsSeparator = th,
                             () => Ras.Set(nf, "ThousandsSeparator", th));
                     }
+                    if (o.Has("negative"))
+                        nf.NegativeFormat = (dynamic)Ras.Enum("CrNegativeTypeEnum", NegativeMembers[o.Str("negative")]);
+                    if (o.Has("currencySymbol"))
+                    {
+                        bool trailing = string.Equals(o.Str("currencyPosition"), "trailing", StringComparison.OrdinalIgnoreCase);
+                        nf.CurrencySymbolFormat = (dynamic)Ras.Enum("CrCurrencySymbolTypeEnum", "crCurrencySymbolTypeFloatingSymbol");
+                        nf.CurrencySymbol = o.Str("currencySymbol");
+                        nf.CurrencyPosition = (dynamic)Ras.Enum("CrCurrencyPositionFormatEnum",
+                            trailing ? "crCurrencyPositionFormatTrailingCurrencyInsideNegative" : "crCurrencyPositionFormatLeadingCurrencyInsideNegative");
+                    }
                     ff.NumericFormat = nf;
                     dynamic cf = null;
                     try { cf = ff.CommonFormat; } catch { }
@@ -890,6 +1236,207 @@ namespace CrystalB1Mcp.Crystal
                     ff.CommonFormat = cf;
                     obj.FieldFormat = ff;
                 });
+        }
+
+        // ============================================================ chart & subreport
+        static readonly Dictionary<string, string> ChartStyleMembers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "bar", "crChartStyleTypeBar" }, { "line", "crChartStyleTypeLine" }, { "area", "crChartStyleTypeArea" },
+            { "pie", "crChartStyleTypePie" }, { "doughnut", "crChartStyleTypeDoughnut" },
+        };
+
+        static readonly Dictionary<string, string> SummaryMembers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "sum", "crSummaryOperationSum" }, { "count", "crSummaryOperationCount" }, { "avg", "crSummaryOperationAverage" },
+            { "max", "crSummaryOperationMaximum" }, { "min", "crSummaryOperationMinimum" }, { "distinctcount", "crSummaryOperationDistinctCount" },
+        };
+
+        /// <summary>Summary field (opsional per group) di DataDefinition; dibuat bila belum ada. Objek otomatis RAS dihapus.</summary>
+        static dynamic EnsureSummary(RasContext c, dynamic field, string op, dynamic group)
+        {
+            string form = field.FormulaForm;
+            object opEnum = Ras.Enum("CrSummaryOperationEnum", SummaryMembers[op]);
+            string groupForm = group == null ? null : (string)group.ConditionField.FormulaForm;
+            Func<dynamic, bool> same = s =>
+            {
+                try
+                {
+                    if (!string.Equals((string)s.SummarizedField.FormulaForm, form, StringComparison.OrdinalIgnoreCase)) return false;
+                    if (Convert.ToInt32(s.Operation) != Convert.ToInt32(opEnum)) return false;
+                    string g = s.Group == null ? null : (string)s.Group.ConditionField.FormulaForm;
+                    return string.Equals(g, groupForm, StringComparison.OrdinalIgnoreCase);
+                }
+                catch { return false; }
+            };
+            foreach (var s in Ras.Items(c.Rcd.DataDefinition.SummaryFields)) if (same(s)) return s;
+
+            var before = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var o in Ras.Items(c.Rcd.ReportDefController.ReportObjectController.GetAllReportObjects())) before.Add((string)o.Name);
+            var heights = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var area in Ras.List((object)c.Rcd.ReportDefinition.Areas))
+                foreach (var s in SectionsOf(area)) heights[(string)s.Name] = (int)s.Height;
+            dynamic sf = Ras.New("SummaryField");
+            sf.SummarizedField = field;
+            sf.Operation = (dynamic)opEnum;
+            if (group != null) sf.Group = group;
+            c.Rcd.DataDefController.SummaryFieldController.Add(-1, sf);
+            // RAS menaruh objek summary otomatis di group footer. Menghapusnya ikut menghapus summary field,
+            // jadi objek itu disembunyikan saja.
+            var ctl = c.Rcd.ReportDefController.ReportObjectController;
+            foreach (var o in Ras.List((object)ctl.GetAllReportObjects()))
+            {
+                if (before.Contains((string)o.Name)) continue;
+                try
+                {
+                    dynamic n = o.Clone(true);
+                    dynamic fmt = null;
+                    try { fmt = n.Format; } catch { }
+                    fmt = fmt == null ? Ras.New("ObjectFormat") : fmt.Clone(true);
+                    fmt.EnableSuppress = true;
+                    n.Format = fmt;
+                    n.Left = 0; n.Top = 0; n.Width = 100; n.Height = 60;   // tidak memaksa tinggi section
+                    ctl.Modify(o, n);
+                    c.UsedNames.Add((string)o.Name);
+                }
+                catch (Exception ex) { c.Warnings.Add("Objek summary otomatis '" + (string)o.Name + "' tidak bisa disembunyikan: " + McpServer.Unwrap(ex).Message); }
+            }
+            // Kembalikan tinggi section yang membesar karena objek otomatis tadi.
+            foreach (var area in Ras.List((object)c.Rcd.ReportDefinition.Areas))
+                foreach (var s in SectionsOf(area))
+                {
+                    int old;
+                    if (!heights.TryGetValue((string)s.Name, out old) || (int)s.Height == old) continue;
+                    try
+                    {
+                        c.Rcd.ReportDefController.ReportSectionController.SetProperty(s,
+                            (dynamic)Ras.Enum("CrReportSectionPropertyEnum", "crReportSectionPropertyHeight"), old);
+                    }
+                    catch (Exception ex) { c.Warnings.Add("Tinggi section " + (string)s.Name + " tidak bisa dikembalikan: " + McpServer.Unwrap(ex).Message); }
+                }
+            foreach (var s in Ras.Items(c.Rcd.DataDefinition.SummaryFields)) if (same(s)) return s;
+            foreach (var s in Ras.Items(c.Rcd.DataDefController.DataDefinition.SummaryFields)) if (same(s)) return s;
+            var seen = new List<string>();
+            foreach (var s in Ras.Items(c.Rcd.DataDefinition.SummaryFields))
+            {
+                string d;
+                try
+                {
+                    d = (string)s.FormulaForm + " op=" + Convert.ToString((object)s.Operation) +
+                        " field=" + (s.SummarizedField == null ? "null" : (string)s.SummarizedField.FormulaForm) +
+                        " group=" + (s.Group == null ? "null" : (string)s.Group.ConditionField.FormulaForm);
+                }
+                catch (Exception ex) { d = "? " + McpServer.Unwrap(ex).Message; }
+                seen.Add(d);
+            }
+            throw new InvalidOperationException("Summary " + op + " atas " + form + " (group " + (groupForm ?? "-") + ") tidak tercatat setelah ditambahkan. Summary yang ada: " +
+                (seen.Count == 0 ? "(kosong)" : string.Join(" ; ", seen)));
+        }
+
+        static string AddChart(RasContext c, Dictionary<string, object> a)
+        {
+            string secName = a.Str("section");
+            dynamic sec = FindSection(c, secName);
+            dynamic byField = ResolveField(c, a.Str("by"));
+            if (IsDbRef(a.Str("by"))) EnsureResultField(c, byField);
+            dynamic valField = ResolveField(c, a.Str("value"));
+            if (IsDbRef(a.Str("value"))) EnsureResultField(c, valField);
+            string op = (a.Str("summary") ?? "sum").ToLowerInvariant();
+            string style = (a.Str("type") ?? "bar").ToLowerInvariant();
+
+            // Aturan Crystal: chart di ReportHeader/Footer memakai group terluar; chart di GroupHeaderN/GroupFooterN
+            // memakai group level N+1 (rincian per group N).
+            List<dynamic> groups = Ras.List((object)c.Rcd.DataDefinition.Groups);
+            int gIndex = groups.FindIndex(g => string.Equals((string)g.ConditionField.FormulaForm, (string)byField.FormulaForm, StringComparison.OrdinalIgnoreCase));
+            string baseSec = secName.Split(':')[0].Trim();
+            int level = 0;
+            foreach (var prefix in new[] { "GroupHeader", "GroupFooter" })
+                if (baseSec.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    level = int.Parse(baseSec.Substring(prefix.Length), CultureInfo.InvariantCulture);
+            if (gIndex < 0 || gIndex != level)
+            {
+                string need = level < groups.Count ? (string)groups[level].ConditionField.FormulaForm : "(belum ada group level " + (level + 1) + ")";
+                throw new ArgumentException("Chart di " + secName + " harus memakai 'by' = group level " + (level + 1) + ": " + need +
+                    ". Untuk rincian per group lain, taruh chart di GroupHeaderN/GroupFooterN dengan by = group level N+1.");
+            }
+            dynamic group = groups[gIndex];
+            dynamic sf = EnsureSummary(c, valField, op, group);
+
+            string name = UniqueName(c, a.Str("name"), "chart");
+            Ras.Try("Tambah chart",
+                () =>
+                {
+                    dynamic def = Ras.New("ChartDefinition");
+                    def.ChartType = (dynamic)Ras.Enum("CrChartTypeEnum", "crChartTypeGroup");
+                    dynamic cfs = Ras.New("Fields"); cfs.Add(group.ConditionField); def.ConditionFields = cfs;
+                    dynamic dfs = Ras.New("Fields"); dfs.Add(sf); def.DataFields = dfs;
+
+                    dynamic st = Ras.New("ChartStyle");
+                    st.Type = (dynamic)Ras.Enum("CrChartStyleTypeEnum", ChartStyleMembers[style]);
+                    if (a.Has("title") || a.Has("subtitle"))
+                    {
+                        dynamic to = Ras.New("ChartTextOptions");
+                        if (a.Has("title")) to.Title = a.Str("title");
+                        if (a.Has("subtitle")) to.Subtitle = a.Str("subtitle");
+                        st.TextOptions = to;
+                    }
+
+                    dynamic ch = Ras.New("ChartObject");
+                    ch.Name = name;
+                    ch.ChartDefinition = def;
+                    ch.ChartStyle = st;
+                    ch.Left = a.Int("left");
+                    ch.Top = a.Int("top");
+                    ch.Width = a.Int("width", 6000);
+                    ch.Height = a.Int("height", 3500);
+                    ch.SectionName = sec.Name;
+                    ch.ChartReportArea = sec.Kind;
+                    if (level > 0) ch.ChartGroupIndex = level - 1;
+                    c.Rcd.ReportDefController.ReportObjectController.Add(ch, sec, -1);
+                });
+            c.UsedNames.Add(name);
+            return "chart " + style + " '" + name + "' di " + secName + ": " + op + " " + (string)valField.FormulaForm + " per " + (string)byField.FormulaForm;
+        }
+
+        static string AddSubreport(RasContext c, Dictionary<string, object> a)
+        {
+            string secName = a.Str("section");
+            dynamic sec = FindSection(c, secName);
+            string name = a.Str("name");
+            string path = a.Str("path");
+            if (!Path.IsPathRooted(path) || !File.Exists(path)) throw new FileNotFoundException("File subreport tidak ditemukan: " + path);
+            int left = a.Int("left"), top = a.Int("top"), width = a.Int("width", 6000), height = a.Int("height", 600);
+            dynamic sc = c.Rcd.SubreportController;
+            foreach (string existing in Ras.Items(sc.GetSubreportNames()))
+                if (string.Equals(existing, name, StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Subreport '" + name + "' sudah ada.");
+            Ras.Try("Import subreport " + name,
+                () => sc.ImportSubreportEx(name, path, sec, left, top, width, height),
+                () => sc.ImportSubreport(name, path, sec));
+
+            var links = a.Arr("links");
+            var linked = new List<string>();
+            if (links != null && links.Count > 0)
+            {
+                dynamic sl = Ras.New("SubreportLinks");
+                foreach (var item in links)
+                {
+                    var l = item as Dictionary<string, object>;
+                    if (l == null || !l.Has("main") || !l.Has("sub")) throw new ArgumentException("links[] harus berisi {main, sub}.");
+                    dynamic main = ResolveField(c, l.Str("main"));
+                    if (IsDbRef(l.Str("main"))) EnsureResultField(c, main);
+                    string mainForm = main.FormulaForm;
+                    string sub = l.Str("sub").Trim();
+                    if (!sub.StartsWith("{")) sub = "{" + sub + "}";
+                    dynamic link = Ras.New("SubreportLink");
+                    link.MainReportFieldName = mainForm;
+                    link.SubreportFieldName = sub;
+                    link.LinkedParameterName = l.Str("parameter", "Pm-" + mainForm.Trim('{', '}'));
+                    sl.Add(link);
+                    linked.Add(mainForm + " = " + sub);
+                }
+                sc.SetSubreportLinks(name, sl);
+            }
+            return "subreport '" + name + "' di " + secName + " dari " + Path.GetFileName(path) +
+                   (linked.Count > 0 ? ", link: " + string.Join("; ", linked) : ", tanpa link");
         }
 
         static dynamic FindObject(RasContext c, string name)
@@ -966,22 +1513,12 @@ namespace CrystalB1Mcp.Crystal
 
         static string UniqueName(RasContext c, string requested, string type)
         {
-            if (c.UsedNames == null)
-            {
-                c.UsedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                try
-                {
-                    foreach (var o in Ras.Items(c.Rcd.ReportDefController.ReportObjectController.GetAllReportObjects()))
-                        c.UsedNames.Add((string)o.Name);
-                }
-                catch (Exception ex) { c.Warnings.Add("Daftar nama objek tidak terbaca: " + ex.Message); }
-            }
             if (!string.IsNullOrWhiteSpace(requested))
             {
                 if (c.UsedNames.Contains(requested)) throw new ArgumentException("Nama objek '" + requested + "' sudah dipakai.");
                 return requested;
             }
-            string prefix = type == "field" ? "fld" : type == "text" ? "txt" : type == "line" ? "ln" : "box";
+            string prefix = type == "field" ? "fld" : type == "text" ? "txt" : type == "line" ? "ln" : type == "chart" ? "chart" : "box";
             string n;
             do { n = prefix + (++c.Counter); } while (c.UsedNames.Contains(n));
             return n;

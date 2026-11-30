@@ -124,13 +124,6 @@ namespace CrystalB1Mcp.Crystal
             target.GetType().InvokeMember(prop, BindingFlags.SetProperty, null, target, new[] { value });
         }
 
-        public static object Get(object target, string prop)
-        {
-            var p = target.GetType().GetProperty(prop, BindingFlags.Public | BindingFlags.Instance);
-            if (p != null) return p.GetValue(target, null);
-            return target.GetType().InvokeMember(prop, BindingFlags.GetProperty, null, target, null);
-        }
-
         static object Convert(object value, Type to)
         {
             if (value == null) return null;

@@ -270,11 +270,6 @@ namespace CrystalB1Mcp.Core
             return (int)Math.Round(Convert.ToDouble(v, CultureInfo.InvariantCulture));
         }
 
-        public static int? IntOrNull(this Dictionary<string, object> d, string key)
-        {
-            return d.Has(key) ? (int?)d.Int(key) : null;
-        }
-
         public static double Num(this Dictionary<string, object> d, string key, double def = 0)
         {
             var v = d.Get(key);

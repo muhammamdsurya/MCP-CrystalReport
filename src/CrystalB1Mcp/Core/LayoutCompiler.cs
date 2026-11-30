@@ -351,7 +351,8 @@ namespace CrystalB1Mcp.Core
             o["field"] = field; o["font"] = font;
             if (align != null) o["align"] = align;
             if (fmt != null)
-                foreach (var k in new[] { "decimals", "thousands" })
+                foreach (var k in new[] { "decimals", "thousands", "decimalSymbol", "thousandSymbol", "negative", "currencySymbol",
+                                          "currencyPosition", "suppressIfZero", "zeroAs", "dateFormat", "conditional" })
                     if (fmt.Has(k)) o[k] = fmt.Get(k);
             return o;
         }

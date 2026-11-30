@@ -1,0 +1,35 @@
+{
+  "spec": {
+    "output": "HPP_Rekon_Sub.rpt",
+    "template": "Template_Logo.rpt",
+    "overwrite": true,
+    "title": "Rekonsiliasi HPP per item (subreport)",
+    "datasource": { "type": "odbc_dsn", "dsn": "DUMMY_HPP_CSV" },
+    "tables": [ { "name": "HPP_Waterfall_Recon_Dummy.csv", "alias": "RC" } ],
+    "defaultFont": { "name": "Arial", "size": 8 },
+    "sections": {
+      "ReportHeader": {
+        "height": 260,
+        "objects": [
+          { "type": "text", "name": "rhJudul", "text": "Rekonsiliasi item", "left": 0, "top": 0, "width": 3000, "height": 220, "font": { "bold": true } },
+          { "type": "text", "name": "rhBase", "text": "Base cost", "left": 3100, "top": 0, "width": 1500, "height": 220, "align": "right", "font": { "bold": true } },
+          { "type": "text", "name": "rhFinal", "text": "HPP final", "left": 4700, "top": 0, "width": 1500, "height": 220, "align": "right", "font": { "bold": true } },
+          { "type": "text", "name": "rhSelisih", "text": "Selisih", "left": 6300, "top": 0, "width": 1500, "height": 220, "align": "right", "font": { "bold": true } }
+        ]
+      },
+      "PageHeader": { "suppress": true },
+      "PageHeader:2": { "suppress": true },
+      "Details": {
+        "height": 240,
+        "objects": [
+          { "type": "field", "name": "rItem", "field": "RC.ItemCode", "left": 0, "top": 0, "width": 3000, "height": 220 },
+          { "type": "field", "name": "rBase", "field": "RC.BaseCostPerUnit", "left": 3100, "top": 0, "width": 1500, "height": 220, "align": "right", "decimals": 4, "thousands": true },
+          { "type": "field", "name": "rFinal", "field": "RC.FinalDeliveryHPPPerUnit", "left": 4700, "top": 0, "width": 1500, "height": 220, "align": "right", "decimals": 4, "thousands": true },
+          { "type": "field", "name": "rSelisih", "field": "RC.ReconciliationDifference", "left": 6300, "top": 0, "width": 1500, "height": 220, "align": "right", "decimals": 6,
+            "conditional": { "color": "if CurrentFieldValue = 0 then crGreen else crRed", "bold": "CurrentFieldValue <> 0" } }
+        ]
+      },
+      "PageFooter": { "suppress": true }
+    }
+  }
+}

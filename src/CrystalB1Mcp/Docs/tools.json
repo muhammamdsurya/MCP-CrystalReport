@@ -43,13 +43,13 @@
   },
   {
     "name": "create_report",
-    "description": "Create a new .rpt from a declarative JSON spec, starting from a template .rpt. Preferred: the template already holds the database (made in Crystal Database Expert: SQL Server/HANA/ODBC/Command) -> omit datasource/tables and give 'layout' {title, groups[{field,label,show}], columns[{field,label,width(relative),decimals,total:'sum'}]}; the server computes all positions, headers, group/grand totals and page footer. Low-level alternative: datasource (ODBC DSN), tables/commands, links and sections with objects in twips. Also: parameters, formulas, sorts, recordSelection, page. Runs as an ordered operation list; the result returns a per-operation log. On error nothing is saved unless continueOnError=true. Call get_spec_reference first.",
+    "description": "Create a new .rpt from a declarative JSON spec, starting from a template .rpt. Preferred: the template already holds the database (made in Crystal Database Expert: SQL Server/HANA/ODBC/Command) -> omit datasource/tables and give 'layout' {title, groups[{field,label,show}], columns[{field,label,width(relative),decimals,total:'sum'}]}; the server computes all positions, headers, group/grand totals and page footer. Low-level alternative: datasource (ODBC DSN), tables/commands, links and sections with objects in twips. Also: parameters, formulas, sorts, recordSelection, page, newSections (extra sections such as Details:2), date/number formats (dateFormat, negative, currencySymbol), conditional formatting, section options (page breaks, background, conditions), charts and subreports as objects (type 'chart' / 'subreport'). Runs as an ordered operation list; the result returns a per-operation log. On error nothing is saved unless continueOnError=true. Call get_spec_reference first.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "spec": {
           "type": "object",
-          "description": "Report spec. Keys: output (required, .rpt), template, overwrite, title, layout{title,subtitle,font,groups,columns,grandTotal,printDate,pageNumber,width}, datasource{type:'odbc_dsn',dsn,user,password} (omit when template has its database), tables[{name,alias}], commands[{alias,sql}], links[{from,to,join}], parameters[{name,type,prompt,multi}], formulas[{name,text,syntax}], groups[{field}], sorts[{field,direction}], recordSelection, page{orientation,paper,margins{left,top,right,bottom}}, sections{<SectionName>:{height,suppress,objects[...]}}, continueOnError.",
+          "description": "Report spec. Keys: output (required, .rpt), template, overwrite, title, layout{title,subtitle,font,groups,columns,grandTotal,printDate,pageNumber,width}, datasource{type:'odbc_dsn',dsn,user,password} (omit when template has its database), tables[{name,alias}], commands[{alias,sql}], links[{from,to,join}], parameters[{name,type,prompt,multi}], formulas[{name,text,syntax}], groups[{field}], sorts[{field,direction}], recordSelection, page{orientation,paper,margins{left,top,right,bottom}}, newSections[{area,index,height,conditional}], sections{<SectionName>:{height,suppress,newPageAfter,keepTogether,backgroundColor,conditional,objects[...]}}, continueOnError.",
           "properties": {
             "output": { "type": "string" },
             "template": { "type": "string" },
@@ -64,7 +64,7 @@
   },
   {
     "name": "modify_report",
-    "description": "Change an existing .rpt with an ordered list of operations (same operations create_report uses): set_datasource_dsn, add_table, add_command, add_link, add_parameter, add_formula, set_formula, remove_formula, set_record_selection, add_group, add_sort, set_page, set_title, set_section, add_object, remove_object, move_object, set_text. Saves to 'output', or overwrites 'source' when output is empty; a .bak copy is made first when overwriting. Use inspect_report first to get section and object names.",
+    "description": "Change an existing .rpt with an ordered list of operations (same operations create_report uses): set_datasource_dsn, add_table, add_command, add_link, add_parameter, add_formula, set_formula, remove_formula, set_record_selection, add_group, add_sort, set_page, set_title, set_section, add_section, add_object, format_object, remove_object, move_object, set_text, add_chart, add_subreport. Saves to 'output', or overwrites 'source' when output is empty; a .bak copy is made first when overwriting. Use inspect_report first to get section and object names.",
     "inputSchema": {
       "type": "object",
       "properties": {

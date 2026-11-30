@@ -28,7 +28,12 @@ $steps = @(
   # Alur template berisi database (setara Database Expert) + layout otomatis
   @('create_report',  "$root\examples\create_hpp_data_template.json"),
   @('create_report',  "$root\examples\create_hpp_layout.json"),
-  @('export_report',  "$root\examples\export_hpp_layout.json")
+  @('export_report',  "$root\examples\export_hpp_layout.json"),
+  # Fitur lanjutan: section baru, format tanggal/angka, conditional formatting, subreport, chart
+  @('create_report',  "$root\examples\create_hpp_rekon_sub.json"),
+  @('create_report',  "$root\examples\create_hpp_features.json"),
+  @('modify_report',  "$root\examples\modify_hpp_features.json"),
+  @('export_report',  "$root\examples\export_hpp_features.json")
 )
 foreach ($s in $steps) {
   Write-Host "== $($s[0]) ==" -ForegroundColor Cyan

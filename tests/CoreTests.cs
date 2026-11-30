@@ -103,6 +103,44 @@ namespace CrystalB1Mcp.Tests
             var mops = SpecTranslator.FromOperationList(mod.Arr("operations"));
             Check(SpecTranslator.Validate(mops).Count == 0 && mops.Count == 5, "contoh modify valid");
 
+            Console.WriteLine("[Format tanggal]");
+            var dp = DatePattern.Parse("dd-MMM-yyyy");
+            Check(dp.Day == "crDayFormatLeadingZeroNumericDay" && dp.Month == "crMonthFormatShortMonth" && dp.Year == "crYearFormatLongYear"
+                  && dp.Order == "crDateOrderDayMonthYear" && dp.FirstSeparator == "-" && dp.SecondSeparator == "-" && !dp.HasTime, "dd-MMM-yyyy");
+            dp = DatePattern.Parse("yyyy/MM/dd HH:mm");
+            Check(dp.Order == "crDateOrderYearMonthDay" && dp.FirstSeparator == "/" && dp.HasTime && dp.Hour == "crHourFormatNumericHour"
+                  && dp.Second == "crSecondFormatNoSecond" && dp.DateTimeSeparator == " " && dp.TimeBase == "crTimeBase24Hour", "yyyy/MM/dd HH:mm");
+            dp = DatePattern.Parse("MMMM yyyy");
+            Check(dp.Day == "crDayFormatNoDay" && dp.Month == "crMonthFormatLongMonth" && dp.SecondSeparator == " ", "MMMM yyyy (tanpa hari)");
+            dp = DatePattern.Parse("h:mm tt");
+            Check(!dp.HasDate && dp.TimeBase == "crTimeBase12Hour" && dp.AmPm && !dp.AmPmBefore, "h:mm tt");
+            threw = false;
+            try { DatePattern.Parse("dddd, dd MMM"); } catch (ArgumentException) { threw = true; }
+            Check(threw, "nama hari ditolak dengan pesan jelas");
+
+            Console.WriteLine("[Operasi baru]");
+            var nops = SpecTranslator.FromOperationList((List<object>)Json.Parse(
+                "[{\"op\":\"add_section\",\"area\":\"Details\",\"height\":300}," +
+                "{\"op\":\"format_object\",\"name\":\"f1\",\"dateFormat\":\"dd/MM/yyyy\",\"negative\":\"bracket\",\"conditional\":{\"color\":\"crRed\",\"background\":\"crYellow\"}}," +
+                "{\"op\":\"add_chart\",\"section\":\"ReportFooter\",\"by\":\"WF.ItemCode\",\"value\":\"WF.AmountLC\",\"type\":\"pie\"}," +
+                "{\"op\":\"add_subreport\",\"section\":\"ReportFooter\",\"name\":\"Rekap\",\"path\":\"Rekap.rpt\"}," +
+                "{\"op\":\"set_section\",\"section\":\"GroupFooter1\",\"newPageAfter\":true,\"conditional\":{\"suppress\":\"true\"}}]"));
+            var nerr = SpecTranslator.Validate(nops);
+            foreach (var e in nerr) Console.WriteLine("    err: " + e);
+            Check(nerr.Count == 0, "operasi section, format, chart, subreport valid");
+            var bops = SpecTranslator.FromOperationList((List<object>)Json.Parse(
+                "[{\"op\":\"add_chart\",\"section\":\"ReportFooter\",\"by\":\"A.b\",\"value\":\"A.c\",\"type\":\"radar\",\"summary\":\"median\"}," +
+                "{\"op\":\"format_object\",\"name\":\"f1\",\"negative\":\"merah\",\"dateFormat\":\"tanpa pola\",\"conditional\":{\"warna\":\"crRed\"}}]"));
+            Check(SpecTranslator.Validate(bops).Count == 5, "validasi menangkap type, summary, negative, dateFormat, conditional (dapat " + SpecTranslator.Validate(bops).Count + ")");
+            var cspec = (Dictionary<string, object>)Json.Parse(
+                "{\"output\":\"x.rpt\",\"newSections\":[{\"area\":\"Details\"}],\"sections\":{\"ReportFooter\":{\"objects\":[" +
+                "{\"type\":\"chart\",\"chartType\":\"pie\",\"by\":\"WF.ItemCode\",\"value\":\"WF.AmountLC\",\"width\":5000}," +
+                "{\"type\":\"subreport\",\"name\":\"Rekap\",\"path\":\"Rekap.rpt\",\"width\":5000}]}}}");
+            var cops2 = SpecTranslator.FromCreateSpec(cspec, null);
+            Check(cops2.Any(x => x.Op == "add_section") && cops2.Any(x => x.Op == "add_chart" && x.Args.Str("type") == "pie" && x.Args.Str("section") == "ReportFooter")
+                  && cops2.Any(x => x.Op == "add_subreport") && cops2.FindIndex(x => x.Op == "add_section") < cops2.FindIndex(x => x.Op == "add_chart"),
+                  "create spec: newSections + chart/subreport di objects[] jadi operasi");
+
             Console.WriteLine("[MCP protocol]");
             var fake = new FakeEngine();
             var handlers = new ToolHandlers(cfg, fake, new FakeOdbc()).All();

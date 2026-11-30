@@ -1,0 +1,89 @@
+{
+  "spec": {
+    "output": "HPP_Features.rpt",
+    "template": "Template_Logo.rpt",
+    "overwrite": true,
+    "title": "Contoh fitur: section baru, format, kondisi, subreport, chart",
+    "datasource": { "type": "odbc_dsn", "dsn": "DUMMY_HPP_CSV" },
+    "tables": [ { "name": "HPP_Waterfall_Dummy.csv", "alias": "WF" } ],
+    "groups": [ { "field": "WF.DeliveryNo" }, { "field": "WF.ItemCode" } ],
+    "sorts": [ { "field": "WF.StageOrder", "direction": "asc" } ],
+    "page": { "orientation": "landscape", "paper": "A4", "margins": { "left": 567, "top": 567, "right": 567, "bottom": 567 } },
+    "defaultFont": { "name": "Arial", "size": 8 },
+    "newSections": [
+      { "area": "Details", "height": 240,
+        "conditional": { "suppress": "IsNull({WF.CalculationNote}) or Trim({WF.CalculationNote}) = \"\"" } }
+    ],
+    "sections": {
+      "ReportHeader": { "suppress": true },
+      "PageHeader:2": {
+        "height": 700,
+        "objects": [
+          { "type": "text", "name": "hJudul", "text": "HPP DELIVERY: CONTOH FITUR FORMAT", "left": 0, "top": 0, "width": 11660, "height": 300, "align": "center", "font": { "size": 12, "bold": true } },
+          { "type": "line", "left": 0, "top": 360, "width": 11660, "thickness": 10 },
+          { "type": "text", "name": "hStage", "text": "Stage", "left": 0, "top": 420, "width": 500, "height": 220, "align": "right", "font": { "bold": true } },
+          { "type": "text", "name": "hTahap", "text": "Tahap", "left": 560, "top": 420, "width": 3200, "height": 220, "font": { "bold": true } },
+          { "type": "text", "name": "hTgl", "text": "Tanggal", "left": 3820, "top": 420, "width": 1300, "height": 220, "align": "center", "font": { "bold": true } },
+          { "type": "text", "name": "hCost", "text": "Cost/Unit", "left": 5180, "top": 420, "width": 1700, "height": 220, "align": "right", "font": { "bold": true } },
+          { "type": "text", "name": "hStep", "text": "Perubahan", "left": 6940, "top": 420, "width": 1500, "height": 220, "align": "right", "font": { "bold": true } },
+          { "type": "text", "name": "hAmount", "text": "Amount LC", "left": 8500, "top": 420, "width": 1900, "height": 220, "align": "right", "font": { "bold": true } },
+          { "type": "text", "name": "hQty", "text": "Qty", "left": 10460, "top": 420, "width": 1200, "height": 220, "align": "right", "font": { "bold": true } }
+        ]
+      },
+      "GroupHeader1": {
+        "height": 300,
+        "backgroundColor": "#EEF3FA",
+        "keepTogether": true,
+        "objects": [
+          { "type": "text", "name": "gLbl", "text": "Delivery", "left": 0, "top": 40, "width": 900, "height": 220, "font": { "bold": true } },
+          { "type": "field", "name": "gNo", "field": "WF.DeliveryNo", "left": 950, "top": 40, "width": 1200, "height": 220, "decimals": 0, "thousands": false, "font": { "bold": true } },
+          { "type": "field", "name": "gDate", "field": "WF.DeliveryDate", "left": 2200, "top": 40, "width": 1300, "height": 220, "dateFormat": "dd/MM/yyyy" },
+          { "type": "field", "name": "gCust", "field": "WF.CardName", "left": 3600, "top": 40, "width": 5000, "height": 220 }
+        ]
+      },
+      "GroupHeader2": {
+        "height": 260,
+        "objects": [
+          { "type": "field", "name": "gItem", "field": "WF.ItemCode", "left": 200, "top": 20, "width": 2300, "height": 220 },
+          { "type": "field", "name": "gItemName", "field": "WF.ItemName", "left": 2600, "top": 20, "width": 5000, "height": 220 }
+        ]
+      },
+      "Details": {
+        "height": 240,
+        "objects": [
+          { "type": "field", "name": "fStage", "field": "WF.StageOrder", "left": 0, "top": 0, "width": 500, "height": 220, "align": "right", "decimals": 0 },
+          { "type": "field", "name": "fTahap", "field": "WF.StageName", "left": 560, "top": 0, "width": 3200, "height": 220 },
+          { "type": "field", "name": "fDate", "field": "WF.ReferenceDate", "left": 3820, "top": 0, "width": 1300, "height": 220, "align": "center", "dateFormat": "dd MMM yyyy" },
+          { "type": "field", "name": "fCost", "field": "WF.CostPerUnit", "left": 5180, "top": 0, "width": 1700, "height": 220, "align": "right", "decimals": 4, "thousands": true, "currencySymbol": "Rp " },
+          { "type": "field", "name": "fStep", "field": "WF.StepChangePerUnit", "left": 6940, "top": 0, "width": 1500, "height": 220, "align": "right", "decimals": 4, "negative": "bracket",
+            "conditional": { "color": "if CurrentFieldValue < 0 then crRed else crBlack", "bold": "CurrentFieldValue < 0" } },
+          { "type": "field", "name": "fAmount", "field": "WF.AmountLC", "left": 8500, "top": 0, "width": 1900, "height": 220, "align": "right", "decimals": 2, "thousands": true,
+            "conditional": { "background": "if {WF.AmountLC} > 100000 then crYellow else crNoColor" } },
+          { "type": "field", "name": "fQty", "field": "WF.Quantity", "left": 10460, "top": 0, "width": 1200, "height": 220, "align": "right", "decimals": 0, "thousands": true }
+        ]
+      },
+      "Details:2": {
+        "objects": [
+          { "type": "field", "name": "fNote", "field": "WF.CalculationNote", "left": 560, "top": 0, "width": 11000, "height": 220, "canGrow": true, "font": { "italic": true, "color": "#555555" } }
+        ]
+      },
+      "GroupFooter2": { "height": 80 },
+      "GroupFooter1": {
+        "height": 700,
+        "objects": [
+          { "type": "subreport", "name": "Rekon", "path": "HPP_Rekon_Sub.rpt", "left": 560, "top": 60, "width": 9000, "height": 500,
+            "links": [ { "main": "WF.DeliveryNo", "sub": "RC.DeliveryNo" } ] }
+        ]
+      },
+      "ReportFooter": {
+        "height": 4400,
+        "objects": [
+          { "type": "chart", "chartType": "bar", "name": "chAmount", "by": "WF.DeliveryNo", "value": "WF.AmountLC", "summary": "sum",
+            "title": "Amount LC per Delivery", "left": 0, "top": 200, "width": 7000, "height": 4000 },
+          { "type": "chart", "chartType": "pie", "name": "chQty", "by": "WF.DeliveryNo", "value": "WF.Quantity", "summary": "sum",
+            "title": "Qty per Delivery", "left": 7300, "top": 200, "width": 7000, "height": 4000 }
+        ]
+      }
+    }
+  }
+}

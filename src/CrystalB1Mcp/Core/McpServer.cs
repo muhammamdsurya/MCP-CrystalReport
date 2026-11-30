@@ -31,7 +31,7 @@ namespace CrystalB1Mcp.Core
     public class McpServer
     {
         public const string ServerName = "crystal-b1-mcp";
-        public const string ServerVersion = "0.2.0";
+        public const string ServerVersion = "0.3.0";
         static readonly string[] SupportedProtocols = { "2025-06-18", "2025-03-26", "2024-11-05" };
 
         readonly TextReader _in;

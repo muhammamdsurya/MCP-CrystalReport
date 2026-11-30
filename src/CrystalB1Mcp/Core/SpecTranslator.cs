@@ -44,14 +44,23 @@ namespace CrystalB1Mcp.Core
             { "set_page",             new string[0] },
             { "set_title",            new[] { "title" } },
             { "set_section",          new[] { "section" } },
+            { "add_section",          new[] { "area" } },
             { "add_object",           new[] { "section", "object" } },
+            { "format_object",        new[] { "name" } },
             { "remove_object",        new[] { "name" } },
             { "move_object",          new[] { "name" } },
             { "set_text",             new[] { "name", "text" } },
+            { "add_chart",            new[] { "section", "by", "value" } },
+            { "add_subreport",        new[] { "section", "name", "path" } },
         };
 
         static readonly string[] ParamTypes = { "string", "number", "currency", "date", "datetime", "boolean" };
         static readonly string[] ObjectTypes = { "field", "text", "line", "box" };
+        public static readonly string[] ChartTypes = { "bar", "line", "area", "pie", "doughnut" };
+        public static readonly string[] SummaryOps = { "sum", "count", "avg", "max", "min", "distinctcount" };
+        public static readonly string[] NegativeFormats = { "minus", "trailing", "bracket", "none" };
+        public static readonly string[] ConditionKeys = { "suppress", "color", "bold", "italic", "background", "align", "displayString" };
+        public static readonly string[] SectionConditionKeys = { "suppress", "newPageBefore", "newPageAfter", "keepTogether", "background" };
 
         public static List<string> Validate(List<ReportOp> ops)
         {
@@ -87,9 +96,38 @@ namespace CrystalB1Mcp.Core
                     if (t == "field" && !o.Has("field")) errors.Add(op + ": object.field wajib untuk type=field.");
                     if (t == "text" && !o.Has("text")) errors.Add(op + ": object.text wajib untuk type=text.");
                     if (!o.Has("width") && t != "line") errors.Add(op + ": object.width wajib (twips).");
+                    ValidateFormat(op, o, errors);
                 }
+                if (Eq(op.Op, "format_object")) ValidateFormat(op, op.Args, errors);
+                if (Eq(op.Op, "add_chart"))
+                {
+                    var ct = (op.Args.Str("type") ?? "bar").ToLowerInvariant();
+                    if (!ChartTypes.Contains(ct)) errors.Add(op + ": type chart harus salah satu dari " + string.Join("/", ChartTypes));
+                    var so = (op.Args.Str("summary") ?? "sum").ToLowerInvariant();
+                    if (!SummaryOps.Contains(so)) errors.Add(op + ": summary harus salah satu dari " + string.Join("/", SummaryOps));
+                }
+                if (Eq(op.Op, "set_section")) CheckKeys(op, op.Args.ObjOf("conditional"), SectionConditionKeys, "conditional", errors);
             }
             return errors;
+        }
+
+        static void ValidateFormat(ReportOp op, Dictionary<string, object> o, List<string> errors)
+        {
+            if (o.Has("negative") && !NegativeFormats.Contains(o.Str("negative").ToLowerInvariant()))
+                errors.Add(op + ": negative harus salah satu dari " + string.Join("/", NegativeFormats));
+            if (o.Has("dateFormat"))
+            {
+                try { DatePattern.Parse(o.Str("dateFormat")); }
+                catch (ArgumentException ex) { errors.Add(op + ": " + ex.Message); }
+            }
+            CheckKeys(op, o.ObjOf("conditional"), ConditionKeys, "conditional", errors);
+        }
+
+        static void CheckKeys(ReportOp op, Dictionary<string, object> d, string[] allowed, string what, List<string> errors)
+        {
+            if (d == null) return;
+            foreach (var k in d.Keys)
+                if (!allowed.Contains(k)) errors.Add(op + ": " + what + "." + k + " tidak dikenal. Pilihan: " + string.Join(", ", allowed));
         }
 
         static bool Eq(string a, string b) { return string.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
@@ -168,6 +206,9 @@ namespace CrystalB1Mcp.Core
                 ops.Add(new ReportOp("set_title", a));
             }
 
+            // Section baru (mis. Details:2) dibuat sebelum diisi objek.
+            foreach (var s in Items(spec, "newSections")) ops.Add(new ReportOp("add_section", s));
+
             // Section hasil layout dulu, lalu spec.sections (bisa menambah objek / menimpa height & suppress).
             if (layout != null) AddSections(ops, layout.Sections, null);
             AddSections(ops, spec.ObjOf("sections"), spec.Get("defaultFont"));
@@ -181,18 +222,31 @@ namespace CrystalB1Mcp.Core
             {
                 var sec = kv.Value as Dictionary<string, object>;
                 if (sec == null) continue;
-                if (sec.Has("height") || sec.Has("suppress"))
+                // Semua properti section selain objects (height, suppress, newPageAfter, backgroundColor, conditional, ...).
+                if (sec.Keys.Any(k => k != "objects"))
                 {
                     var a = J.Obj();
+                    foreach (var p in sec) if (p.Key != "objects") a[p.Key] = p.Value;
                     a["section"] = kv.Key;
-                    if (sec.Has("height")) a["height"] = sec.Get("height");
-                    if (sec.Has("suppress")) a["suppress"] = sec.Get("suppress");
                     ops.Add(new ReportOp("set_section", a));
                 }
                 var objs = sec.Arr("objects");
                 if (objs == null) continue;
                 foreach (var o in objs)
                 {
+                    // Chart dan subreport di dalam objects[] menjadi operasinya sendiri.
+                    var od = o as Dictionary<string, object>;
+                    var t = od == null ? "" : (od.Str("type") ?? "").ToLowerInvariant();
+                    if (t == "chart" || t == "subreport")
+                    {
+                        var x = new Dictionary<string, object>(od);
+                        x.Remove("type");
+                        if (t == "chart") x["type"] = od.Str("chartType", "bar");
+                        x.Remove("chartType");
+                        x["section"] = kv.Key;
+                        ops.Add(new ReportOp(t == "chart" ? "add_chart" : "add_subreport", x));
+                        continue;
+                    }
                     var a = J.Obj();
                     a["section"] = kv.Key;
                     a["object"] = o;

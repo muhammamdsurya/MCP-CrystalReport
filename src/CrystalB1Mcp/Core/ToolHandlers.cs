@@ -116,6 +116,7 @@ namespace CrystalB1Mcp.Core
 
             var errors = SpecTranslator.Validate(ops);
             if (errors.Count > 0) return ToolResult.Fail("Spec tidak valid.", errors);
+            ResolveSubreportPaths(ops);
 
             Directory.CreateDirectory(Path.GetDirectoryName(output));
             var res = _engine.Apply(template, output, ops, spec.Bool("continueOnError"));
@@ -133,6 +134,7 @@ namespace CrystalB1Mcp.Core
             if (ops.Count == 0) return ToolResult.Fail("'operations' kosong.");
             var errors = SpecTranslator.Validate(ops);
             if (errors.Count > 0) return ToolResult.Fail("Operasi tidak valid.", errors);
+            ResolveSubreportPaths(ops);
 
             string backup = null;
             if (string.Equals(source, output, StringComparison.OrdinalIgnoreCase) && a.Bool("backup", true))
@@ -168,6 +170,18 @@ namespace CrystalB1Mcp.Core
             int preview = Math.Max(0, Math.Min(50000, a.Int("previewChars", 6000)));
             var res = _engine.Export(path, format, output, a.ObjOf("parameters"), a.ObjOf("logon"), preview);
             return Wrap(res);
+        }
+
+        /// <summary>Path .rpt subreport lewat path guard: relatif dicari di folder output, lalu templates.</summary>
+        void ResolveSubreportPaths(List<ReportOp> ops)
+        {
+            foreach (var op in ops.Where(o => string.Equals(o.Op, "add_subreport", StringComparison.OrdinalIgnoreCase)))
+            {
+                string p = op.Args.Str("path");
+                string full = _cfg.Resolve(p, _cfg.OutputDir, ".rpt");
+                if (!File.Exists(full)) full = _cfg.Resolve(p, _cfg.TemplateDir, ".rpt", mustExist: true);
+                op.Args["path"] = full;
+            }
         }
 
         static ToolResult Wrap(Dictionary<string, object> res)

@@ -1,0 +1,12 @@
+{
+  "source": "HPP_Features.rpt",
+  "output": "HPP_Features_v2.rpt",
+  "operations": [
+    { "op": "format_object", "name": "gDate", "dateFormat": "dd-MMM-yy", "font": { "bold": true } },
+    { "op": "format_object", "name": "fQty", "decimals": 2, "negative": "minus", "border": true },
+    { "op": "set_section", "section": "Details", "conditional": { "background": "if RecordNumber mod 2 = 0 then Color(242, 242, 242) else crNoColor" } },
+    { "op": "add_section", "area": "GroupFooter1", "height": 2400 },
+    { "op": "add_chart", "section": "GroupFooter1:2", "name": "chItem", "type": "bar", "by": "WF.ItemCode", "value": "WF.AmountLC",
+      "title": "Amount LC per item", "left": 560, "top": 60, "width": 6000, "height": 2200 }
+  ]
+}
