@@ -1,6 +1,6 @@
 {
   "spec": {
-    "output": "HPP_Features.rpt",
+    "output": "Contoh_Lanjutan.rpt",
     "template": "Template_Logo.rpt",
     "overwrite": true,
     "title": "Contoh fitur: section baru, format, kondisi, subreport, chart",
@@ -71,7 +71,7 @@
       "GroupFooter1": {
         "height": 700,
         "objects": [
-          { "type": "subreport", "name": "Rekon", "path": "HPP_Rekon_Sub.rpt", "left": 560, "top": 60, "width": 9000, "height": 500,
+          { "type": "subreport", "name": "Rekon", "path": "Contoh_Subreport.rpt", "left": 560, "top": 60, "width": 9000, "height": 500,
             "links": [ { "main": "WF.DeliveryNo", "sub": "RC.DeliveryNo" } ] }
         ]
       },

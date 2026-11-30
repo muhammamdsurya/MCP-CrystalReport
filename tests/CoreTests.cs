@@ -77,7 +77,7 @@ namespace CrystalB1Mcp.Tests
             Check(threw, "ekstensi salah ditolak");
 
             Console.WriteLine("[Translator]");
-            var create = (Dictionary<string, object>)Json.Parse(File.ReadAllText(Path.Combine(examples, "create_hpp_waterfall.json")));
+            var create = (Dictionary<string, object>)Json.Parse(File.ReadAllText(Path.Combine(examples, "basic_create.json")));
             var spec = create.ObjOf("spec");
             var ops = SpecTranslator.FromCreateSpec(spec, null);
             var errs = SpecTranslator.Validate(ops);
@@ -99,7 +99,7 @@ namespace CrystalB1Mcp.Tests
             var be = SpecTranslator.Validate(bad);
             Check(be.Count == 4, "validasi menangkap 4 kesalahan (dapat " + be.Count + ")");
 
-            var mod = (Dictionary<string, object>)Json.Parse(File.ReadAllText(Path.Combine(examples, "modify_hpp_waterfall.json")));
+            var mod = (Dictionary<string, object>)Json.Parse(File.ReadAllText(Path.Combine(examples, "basic_modify.json")));
             var mops = SpecTranslator.FromOperationList(mod.Arr("operations"));
             Check(SpecTranslator.Validate(mops).Count == 0 && mops.Count == 5, "contoh modify valid");
 
@@ -171,7 +171,7 @@ namespace CrystalB1Mcp.Tests
             File.WriteAllText(Path.Combine(cfg.TemplateDir, spec.Str("template", "Blank_A4_Landscape.rpt")), "fake template");
             var c2 = (Dictionary<string, object>)Json.Parse(srv.HandleLine(callCreate));
             Check(!c2.ObjOf("result").Bool("isError") && fake.LastOps != null && fake.LastOps.Count == ops.Count, "create dengan template -> engine menerima " + ops.Count + " operasi");
-            Check(fake.LastOut == Path.Combine(cfg.OutputDir, "HPP_Waterfall_Mockup.rpt"), "output di folder output");
+            Check(fake.LastOut == Path.Combine(cfg.OutputDir, "Contoh_Dasar.rpt"), "output di folder output");
 
             // overwrite=false pada file yang sudah ada
             spec["overwrite"] = false;
@@ -180,7 +180,7 @@ namespace CrystalB1Mcp.Tests
 
             // modify overwrite source -> backup dibuat
             var margs = J.Obj();
-            margs["source"] = "HPP_Waterfall_Mockup.rpt";
+            margs["source"] = "Contoh_Dasar.rpt";
             margs["operations"] = mod.Arr("operations");
             var mcall = J.Obj(); mcall["name"] = "modify_report"; mcall["arguments"] = margs;
             var req = J.Obj(); req["jsonrpc"] = "2.0"; req["id"] = 8; req["method"] = "tools/call"; req["params"] = mcall;

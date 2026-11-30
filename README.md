@@ -165,7 +165,7 @@ Data dummy di `examples\data` dapat dipakai untuk mencoba semua tool.
    .\smoke-test.ps1
    ```
 
-Semua langkah harus berstatus **OK**. Hasil tersimpan di `C:\CrystalMcp\output`. Contoh fitur lanjutan ada di `HPP_Features_v2.pdf`. Jika ada langkah yang gagal, periksa `smoke-test-result.txt`.
+Semua langkah harus berstatus **OK**. Hasil tersimpan di `C:\CrystalMcp\output`. Contoh fitur lanjutan ada di `Contoh_Lanjutan_v2.pdf`. Jika ada langkah yang gagal, periksa `smoke-test-result.txt`.
 
 ## 3. Vibe the Report
 

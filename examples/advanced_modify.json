@@ -1,6 +1,6 @@
 {
-  "source": "HPP_Features.rpt",
-  "output": "HPP_Features_v2.rpt",
+  "source": "Contoh_Lanjutan.rpt",
+  "output": "Contoh_Lanjutan_v2.rpt",
   "operations": [
     { "op": "format_object", "name": "gDate", "dateFormat": "dd-MMM-yy", "font": { "bold": true } },
     { "op": "format_object", "name": "fQty", "decimals": 2, "negative": "minus", "border": true },

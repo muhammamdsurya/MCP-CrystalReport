@@ -1,7 +1,7 @@
 {
   "spec": {
-    "template": "HPP_Data.rpt",
-    "output": "HPP_Waterfall_Layout.rpt",
+    "template": "Contoh_Data.rpt",
+    "output": "Contoh_Layout.rpt",
     "overwrite": true,
     "formulas": [
       { "name": "Rute", "text": "if IsNull({WF.FromWarehouse}) or {WF.FromWarehouse} = \"\" then {WF.ToWarehouse} else {WF.FromWarehouse} & \" -> \" & {WF.ToWarehouse}" },

@@ -1,6 +1,6 @@
 {
-  "source": "HPP_Waterfall_Mockup.rpt",
-  "output": "HPP_Waterfall_Mockup_v2.rpt",
+  "source": "Contoh_Dasar.rpt",
+  "output": "Contoh_Dasar_v2.rpt",
   "operations": [
     {
       "op": "add_parameter",

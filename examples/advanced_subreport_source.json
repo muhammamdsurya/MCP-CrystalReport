@@ -1,6 +1,6 @@
 {
   "spec": {
-    "output": "HPP_Rekon_Sub.rpt",
+    "output": "Contoh_Subreport.rpt",
     "template": "Template_Logo.rpt",
     "overwrite": true,
     "title": "Rekonsiliasi HPP per item (subreport)",

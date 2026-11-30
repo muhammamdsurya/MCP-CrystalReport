@@ -21,19 +21,19 @@ $steps = @(
   @('list_odbc_dsn',  $null),
   @('describe_dsn',   "$tmp\dsn.json"),
   @('describe_dsn',   "$tmp\table.json"),
-  @('create_report',  "$root\examples\create_hpp_waterfall.json"),
-  @('inspect_report', "$root\examples\inspect_hpp_waterfall.json"),
-  @('modify_report',  "$root\examples\modify_hpp_waterfall.json"),
-  @('export_report',  "$root\examples\export_hpp_waterfall.json"),
+  @('create_report',  "$root\examples\basic_create.json"),
+  @('inspect_report', "$root\examples\basic_inspect.json"),
+  @('modify_report',  "$root\examples\basic_modify.json"),
+  @('export_report',  "$root\examples\basic_export.json"),
   # Alur template berisi database (setara Database Expert) + layout otomatis
-  @('create_report',  "$root\examples\create_hpp_data_template.json"),
-  @('create_report',  "$root\examples\create_hpp_layout.json"),
-  @('export_report',  "$root\examples\export_hpp_layout.json"),
+  @('create_report',  "$root\examples\layout_data_template.json"),
+  @('create_report',  "$root\examples\layout_create.json"),
+  @('export_report',  "$root\examples\layout_export.json"),
   # Fitur lanjutan: section baru, format tanggal/angka, conditional formatting, subreport, chart
-  @('create_report',  "$root\examples\create_hpp_rekon_sub.json"),
-  @('create_report',  "$root\examples\create_hpp_features.json"),
-  @('modify_report',  "$root\examples\modify_hpp_features.json"),
-  @('export_report',  "$root\examples\export_hpp_features.json")
+  @('create_report',  "$root\examples\advanced_subreport_source.json"),
+  @('create_report',  "$root\examples\advanced_create.json"),
+  @('modify_report',  "$root\examples\advanced_modify.json"),
+  @('export_report',  "$root\examples\advanced_export.json")
 )
 foreach ($s in $steps) {
   Write-Host "== $($s[0]) ==" -ForegroundColor Cyan
