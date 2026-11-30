@@ -1,5 +1,7 @@
 # Crystal B1 MCP
 
+[![CoreTests](https://github.com/muhammamdsurya/MCP-CrystalReport/actions/workflows/coretests.yml/badge.svg?branch=main)](https://github.com/muhammamdsurya/MCP-CrystalReport/actions/workflows/coretests.yml)
+
 Server MCP untuk membuat dan mengubah Crystal Report melalui agen AI. Berjalan di Windows, mendukung SAP Business One dan database lain.
 
 ## Apa itu MCP?
@@ -354,9 +356,11 @@ Sesuaikan `-Platform` dengan bit Anda. Tutup aplikasi agen AI sebelum build ulan
 
 ### Pengembangan berikutnya
 
+CI sudah ada: GitHub Actions (`.github/workflows/coretests.yml`) menjalankan CoreTests di runner Windows pada setiap push dan pull request ke `main`.
+
 Ide yang bisa dikembangkan:
 
-1. **Test lebih luas**: test khusus `LayoutCompiler`, lalu CI GitHub Actions di runner Windows untuk CoreTests.
+1. **Test lebih luas**: test khusus `LayoutCompiler`.
 2. **Log audit**: catat setiap operasi (waktu, tool, file) ke `CRMCP_HOME\logs`.
 3. **Fitur MCP lain**: SPEC_REFERENCE sebagai `resources`, contoh perintah sebagai `prompts`, notifikasi progress untuk export yang lama, dan dukungan versi protokol MCP terbaru.
 4. **Koneksi subreport**: `set_datasource_dsn` ikut mengganti koneksi subreport.

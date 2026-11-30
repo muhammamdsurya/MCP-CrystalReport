@@ -1,0 +1,24 @@
+# CoreTests: uji lapisan non-Crystal (sama dengan build.ps1 -Test).
+# Proyek server tidak di-build di sini karena butuh DLL Crystal.
+name: CoreTests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  coretests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '8.0.x'
+      - name: Jalankan CoreTests
+        working-directory: tests
+        run: dotnet run -c Release -- ..\examples
